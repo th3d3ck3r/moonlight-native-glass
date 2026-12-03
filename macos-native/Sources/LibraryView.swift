@@ -56,87 +56,10 @@ struct LibraryView: View {
         return commands
     }
 
+    // The library view is split into stages so the Swift compiler can
+    // type-check each part quickly (newer SDKs time out on one long chain).
     var body: some View {
-        NavigationSplitView {
-            List(selection: $store.selectedID) {
-                Section("Computers") {
-                    ForEach(store.computers) { computer in
-                        ComputerRow(computer: computer)
-                            // Paint inside the native selection without replacing
-                            // List's selection binding, focus or keyboard handling.
-                            .padding(.horizontal, 8).padding(.vertical, 2)
-                            .background(crimson && store.selectedID == computer.id
-                                ? (activeState == .inactive ? NativeCrimsonTheme.card : NativeCrimsonTheme.ruby)
-                                : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-                            .padding(.horizontal, -8).padding(.vertical, -2)
-                            .tag(computer.id)
-                            .contextMenu { computerActions(computer) }
-                    }
-                }
-            }
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 340)
-            .navigationTitle("Computers")
-        } detail: {
-            VStack(spacing: 0) {
-                if store.preview {
-                    Label("Design preview · Sample content", systemImage: "photo")
-                        .font(.callout).foregroundStyle(.secondary).padding(10)
-                }
-                if let computer = store.selected { library(computer) }
-                else { computersOverview }
-                statusBar
-            }
-            .background(crimson ? NativeCrimsonTheme.surface : Color(nsColor: .windowBackgroundColor))
-            .navigationTitle(store.selected?.name ?? "MoonlightLG")
-            .searchable(text: $search, prompt: "Search games")
-            .toolbar {
-                ToolbarItemGroup {
-                    Button { addPresented = true } label: { Label("Add Computer", systemImage: "plus") }
-                        .help("Add a computer by hostname or IP address").disabled(!controlsEnabled)
-                    Button { store.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                        .help("Refresh computers").disabled(store.streamActive)
-                    if let computer = store.selected {
-                        Button { details = computer } label: { Label("Computer Details", systemImage: "info.circle") }
-                            .help("Show computer details")
-                    }
-                    Menu {
-                        Toggle("Show Hidden Games", isOn: $showHidden)
-                    } label: { Label("Library Options", systemImage: "line.3.horizontal.decrease.circle") }
-                    .help("Game library options")
-                    SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Streaming settings")
-                }
-            }
-        }
-        .crimsonGlassTheme()
-        .background(NativeTouchBarAccessory(commands: touchCommands, crimson: crimson, artState: .idle).frame(width: 0, height: 0))
-        .sheet(isPresented: $addPresented) { AddComputerSheet(store: store).crimsonGlassTheme() }
-        .sheet(item: $store.pairing) { request in PairingSheet(request: request).crimsonGlassTheme().interactiveDismissDisabled() }
-        .sheet(item: $details) { ComputerDetailsSheet(computer: $0).crimsonGlassTheme() }
-        .sheet(item: $rename) { RenameComputerSheet(store: store, computer: $0).crimsonGlassTheme() }
-        .background(NativeWindowAccessor { if let window = $0 { store.libraryWindow = window }; $0?.identifier = NSUserInterfaceItemIdentifier("native-library"); $0?.setAccessibilityIdentifier("native-library")
-            reportWindow?($0)
-            if store.preview && sizesPreviewWindow { let compact = CommandLine.arguments.contains("--compact"); $0?.setContentSize(NSSize(width: compact ? 680 : 1080, height: compact ? 460 : 720)) } }.frame(width: 0, height: 0))
-        .alert(item: Binding(get: { store.message?.settingsScene == false ? store.message : nil }, set: { store.message = $0 })) { message in Alert(title: Text(message.title), message: Text(message.detail), dismissButton: .default(Text("OK"))) }
-        .confirmationDialog("Remove \(removal?.name ?? "computer")?", isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }), titleVisibility: .visible) {
-            if let computer = removal { Button("Remove Computer", role: .destructive) { store.send("remove", ["host": computer.id]) } }
-        } message: { Text("This removes the saved computer and pairing from this app.") }
-        .confirmationDialog("Quit the running app?", isPresented: Binding(get: { quitApp != nil }, set: { if !$0 { quitApp = nil } }), titleVisibility: .visible) {
-            if let computer = quitApp { Button("Quit App", role: .destructive) { store.send("quitApp", ["host": computer.id]) } }
-        } message: { Text("Unsaved progress on the host may be lost.") }
-        .confirmationDialog("Quit \(store.quitRequired ?? "the running app")?", isPresented: Binding(get: { store.quitRequired != nil }, set: { if !$0 { store.dismissQuitConfirmation() } }), titleVisibility: .visible) {
-            Button("Quit and Start Selected Game", role: .destructive) { store.confirmQuit() }
-            Button("Cancel", role: .cancel) { store.cancelLaunch() }
-        } message: { Text("Unsaved progress in the running app may be lost.") }
-        .overlay {
-            if store.preview, let journey = store.connectionJourney {
-                NativeConnectionView(journey: journey, warnings: store.warnings, canRetry: !store.streamActive,
-                    previewTime: store.preview ? Double(nativeArgument("--connection-frame") ?? "") : nil,
-                    reduceMotionOverride: store.preview && CommandLine.arguments.contains("--connection-reduce-motion") ? true : nil,
-                    cancel: { store.cancelLaunch() }, proceed: { store.continueToStream() }, retry: { store.retryConnection() })
-                    .id(journey.id)
-            }
-        }
+        withDialogs
         .onReceive(NotificationCenter.default.publisher(for: .nativeAddComputer)) { _ in if controlsEnabled { addPresented = true } }
         .onAppear { configureController(); configurePreviewScreen() }
         .onDisappear { controller.stop() }
@@ -144,6 +67,128 @@ struct LibraryView: View {
         .onChange(of: store.streamActive) { _, active in if active { controller.stop() } else { configureController() } }
         .onChange(of: store.connectionJourney?.id) { _, id in if id != nil { controller.stop() } else { configureController() } }
         .onChange(of: store.selectedID) { _, _ in focusedGame = nil; search = "" }
+    }
+
+    private var splitView: some View {
+        NavigationSplitView { sidebar } detail: { detail }
+    }
+
+    private var sidebar: some View {
+        List(selection: $store.selectedID) {
+            Section("Computers") {
+                ForEach(store.computers) { computer in
+                    ComputerRow(computer: computer)
+                        // Paint inside the native selection without replacing
+                        // List's selection binding, focus or keyboard handling.
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(crimson && store.selectedID == computer.id
+                            ? (activeState == .inactive ? NativeCrimsonTheme.card : NativeCrimsonTheme.ruby)
+                            : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                        .padding(.horizontal, -8).padding(.vertical, -2)
+                        .tag(computer.id)
+                        .contextMenu { computerActions(computer) }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 340)
+        .navigationTitle("Computers")
+    }
+
+    private var detail: some View {
+        VStack(spacing: 0) {
+            if store.preview {
+                Label("Design preview · Sample content", systemImage: "photo")
+                    .font(.callout).foregroundStyle(.secondary).padding(10)
+            }
+            if let computer = store.selected { library(computer) }
+            else { computersOverview }
+            statusBar
+        }
+        .background(crimson ? NativeCrimsonTheme.surface : Color(nsColor: .windowBackgroundColor))
+        .navigationTitle(store.selected?.name ?? "MoonlightLG")
+        .searchable(text: $search, prompt: "Search games")
+        .toolbar {
+            ToolbarItemGroup {
+                Button { addPresented = true } label: { Label("Add Computer", systemImage: "plus") }
+                    .help("Add a computer by hostname or IP address").disabled(!controlsEnabled)
+                Button { store.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    .help("Refresh computers").disabled(store.streamActive)
+                if let computer = store.selected {
+                    Button { details = computer } label: { Label("Computer Details", systemImage: "info.circle") }
+                        .help("Show computer details")
+                }
+                Menu {
+                    Toggle("Show Hidden Games", isOn: $showHidden)
+                } label: { Label("Library Options", systemImage: "line.3.horizontal.decrease.circle") }
+                .help("Game library options")
+                SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Streaming settings")
+            }
+        }
+    }
+
+    private var withSheets: some View {
+        splitView
+        .crimsonGlassTheme()
+        .background(NativeTouchBarAccessory(commands: touchCommands, crimson: crimson, artState: .idle).frame(width: 0, height: 0))
+        .sheet(isPresented: $addPresented) { AddComputerSheet(store: store).crimsonGlassTheme() }
+        .sheet(item: $store.pairing) { request in PairingSheet(request: request).crimsonGlassTheme().interactiveDismissDisabled() }
+        .sheet(item: $details) { ComputerDetailsSheet(computer: $0).crimsonGlassTheme() }
+        .sheet(item: $rename) { RenameComputerSheet(store: store, computer: $0).crimsonGlassTheme() }
+        .background(NativeWindowAccessor { libraryWindowAttached($0) }.frame(width: 0, height: 0))
+    }
+
+    private var withDialogs: some View {
+        withSheets
+        .alert(item: libraryMessage) { message in Alert(title: Text(message.title), message: Text(message.detail), dismissButton: .default(Text("OK"))) }
+        .confirmationDialog("Remove \(removal?.name ?? "computer")?", isPresented: removalPresented, titleVisibility: .visible) {
+            if let computer = removal { Button("Remove Computer", role: .destructive) { store.send("remove", ["host": computer.id]) } }
+        } message: { Text("This removes the saved computer and pairing from this app.") }
+        .confirmationDialog("Quit the running app?", isPresented: quitAppPresented, titleVisibility: .visible) {
+            if let computer = quitApp { Button("Quit App", role: .destructive) { store.send("quitApp", ["host": computer.id]) } }
+        } message: { Text("Unsaved progress on the host may be lost.") }
+        .confirmationDialog("Quit \(store.quitRequired ?? "the running app")?", isPresented: quitRequiredPresented, titleVisibility: .visible) {
+            Button("Quit and Start Selected Game", role: .destructive) { store.confirmQuit() }
+            Button("Cancel", role: .cancel) { store.cancelLaunch() }
+        } message: { Text("Unsaved progress in the running app may be lost.") }
+        .overlay { previewConnection }
+    }
+
+    /// The connection screen drawn inside the library, for UI-test previews only.
+    @ViewBuilder private var previewConnection: some View {
+        if store.preview, let journey = store.connectionJourney {
+            let frame: Double? = Double(nativeArgument("--connection-frame") ?? "")
+            let reduceMotion: Bool? = CommandLine.arguments.contains("--connection-reduce-motion") ? true : nil
+            NativeConnectionView(journey: journey, warnings: store.warnings, canRetry: !store.streamActive,
+                previewTime: frame, reduceMotionOverride: reduceMotion,
+                cancel: { store.cancelLaunch() }, proceed: { store.continueToStream() }, retry: { store.retryConnection() })
+                .id(journey.id)
+        }
+    }
+
+    private func libraryWindowAttached(_ window: NSWindow?) {
+        // A removed view reports nil; never forget the library window.
+        if let window { store.libraryWindow = window }
+        window?.identifier = NSUserInterfaceItemIdentifier("native-library")
+        window?.setAccessibilityIdentifier("native-library")
+        reportWindow?(window)
+        if store.preview && sizesPreviewWindow {
+            let compact = CommandLine.arguments.contains("--compact")
+            window?.setContentSize(NSSize(width: compact ? 680 : 1080, height: compact ? 460 : 720))
+        }
+    }
+
+    private var libraryMessage: Binding<NativeMessage?> {
+        Binding(get: { store.message?.settingsScene == false ? store.message : nil }, set: { store.message = $0 })
+    }
+    private var removalPresented: Binding<Bool> {
+        Binding(get: { removal != nil }, set: { if !$0 { removal = nil } })
+    }
+    private var quitAppPresented: Binding<Bool> {
+        Binding(get: { quitApp != nil }, set: { if !$0 { quitApp = nil } })
+    }
+    private var quitRequiredPresented: Binding<Bool> {
+        Binding(get: { store.quitRequired != nil }, set: { if !$0 { store.dismissQuitConfirmation() } })
     }
 
     private func library(_ computer: Computer) -> some View {
