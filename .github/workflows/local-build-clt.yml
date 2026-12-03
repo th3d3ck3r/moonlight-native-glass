@@ -1,0 +1,52 @@
+name: MoonlightLG local build (Command Line Tools only)
+# Runs Build MoonlightLG.command the way a person would on their own Mac,
+# but with the full Xcode deselected, to prove the local build needs only
+# Apple's Command Line Tools.
+on:
+  push:
+    branches: [main]
+    paths-ignore: [README.md, "docs/**", "readme-assets/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: local-build-clt-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build with Command Line Tools only
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Show available Command Line Tools
+        run: |
+          ls /Library/Developer/CommandLineTools/SDKs
+          DEVELOPER_DIR=/Library/Developer/CommandLineTools xcrun --sdk macosx --show-sdk-version
+      - name: Hide Xcode and build with the double-click script
+        env:
+          DEVELOPER_DIR: /Library/Developer/CommandLineTools
+          MOONLIGHTLG_MIN_FREE_GB: "8"
+        run: |
+          # Make sure nothing can find the full Xcode or its Metal/asset compilers.
+          for app in /Applications/Xcode*.app; do sudo mv "$app" "${app%.app}.hidden"; done
+          ! xcrun --find actool 2>/dev/null
+          ! xcrun --sdk macosx metal --version 2>/dev/null
+          ./"Build MoonlightLG.command" arm64 < /dev/null
+          test -d build/native-arm64/MoonlightLG.app
+          grep -q "Using the bundled compiled animations" build/build-log.txt
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clt-build-log
+          path: build/build-log.txt
+      - name: Package app
+        run: ditto -c -k --keepParent build/native-arm64/MoonlightLG.app build/MoonlightLG-1.3.11.0U-arm64-clt.zip
+      - name: Upload app
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoonlightLG-1.3.11.0U-arm64-clt
+          path: build/MoonlightLG-1.3.11.0U-arm64-clt.zip

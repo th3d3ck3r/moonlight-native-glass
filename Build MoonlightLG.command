@@ -18,7 +18,7 @@ exec > >(tee "$LOG") 2>&1
 QT_VERSION="6.11.2"
 AQT_REVISION="073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e"
 CACHE="$ROOT/build/xcode-dependencies"   # same cache the optional Xcode project uses
-MIN_FREE_GB=15
+MIN_FREE_GB=${MOONLIGHTLG_MIN_FREE_GB:-15}
 
 bold=$'\e[1m'; red=$'\e[31m'; green=$'\e[32m'; yellow=$'\e[33m'; reset=$'\e[0m'
 step() { echo; echo "${bold}==> $*${reset}"; }
@@ -97,10 +97,19 @@ else
 fi
 
 step "Checking source folder"
-for path in moonlight-common-c/moonlight-common-c/src qmdnsengine/qmdnsengine/src app/SDL_GameControllerDB/gamecontrollerdb.txt deps/v19/macos-universal.zip; do
+if [ ! -e moonlight-common-c/moonlight-common-c/src ] && [ -d .git ]; then
+    echo "   Fetching git submodules…"
+    git submodule update --init --recursive --depth 1 || fail "Could not fetch the git submodules."
+fi
+for path in moonlight-common-c/moonlight-common-c/src qmdnsengine/qmdnsengine/src app/SDL_GameControllerDB/gamecontrollerdb.txt; do
     [ -e "$path" ] || fail "Missing $path. Re-download and unzip the full source package."
 done
-ok "All bundled sources and the Moonlight dependency package are present"
+ok "All bundled sources are present"
+if [ -f deps/v19/macos-universal.zip ]; then
+    ok "Moonlight dependency package is bundled"
+else
+    ok "Moonlight dependency package will be downloaded (git checkout)"
+fi
 
 # ---------------------------------------------------------------- tools
 step "Preparing build tools (first run downloads them once)"
