@@ -144,6 +144,7 @@ private struct NativeStatusActions: View {
             delegate.seekOptimization = store.$streamActive.removeDuplicates().receive(on: DispatchQueue.main).sink { active in
                 RecordingSeekOptimizer.shared.setStreaming(active)
                 RecordingSeekOptimizer.shared.resume()
+                Task { @MainActor in RecordingLibrary.shared.setStreaming(active) }
             }
             let openLibrary: () -> Void = {
                     // One window: during a visible stream, swap to the library in place.

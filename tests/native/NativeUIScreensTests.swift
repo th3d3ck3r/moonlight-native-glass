@@ -211,7 +211,7 @@ import XCTest
         let about = app.descendants(matching: .any)["native-about"].firstMatch
         XCTAssertTrue(about.waitForExistence(timeout: 10))
         XCTAssertTrue(about.staticTexts.matching(NSPredicate(format: "value == %@ OR label == %@", "MoonlightLG", "MoonlightLG")).firstMatch.exists)
-        XCTAssertTrue(about.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "1.3.13.0U", "1.3.13.0U")).firstMatch.exists)
+        XCTAssertTrue(about.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "1.4.0.0U", "1.4.0.0U")).firstMatch.exists)
         XCTAssertTrue(about.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Moonlight Qt 6.2.0")).firstMatch.exists)
         let shot = XCTAttachment(screenshot: about.screenshot())
         shot.name = "moonlightlg-about-version"; shot.lifetime = .keepAlways; add(shot)
@@ -222,7 +222,7 @@ import XCTest
         continueAfterFailure = false
         let app = XCUIApplication()
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preview-settings", withExtension: "json"))
-        let screens = ["main-light", "main-dark", "main-compact", "empty", "loading", "offline", "unpaired", "add", "pair", "details", "settings-video", "settings-audio", "settings-recording", "settings-input", "settings-network", "settings-advanced", "settings-shortcuts"]
+        let screens = ["main-light", "main-dark", "main-compact", "empty", "loading", "offline", "unpaired", "add", "pair", "details", "settings-video", "settings-audio", "settings-recording", "settings-input", "settings-network", "settings-advanced", "settings-shortcuts", "settings-library", "recordings"]
         for screen in screens {
             app.launchArguments = ["--design-preview", "--settings-fixture=" + fixture.path, screen == "main-light" ? "--light" : "--dark"]
             if screen == "main-compact" { app.launchArguments.append("--compact") }
@@ -254,6 +254,14 @@ import XCTest
             if screen == "settings-recording" {
                 XCTAssertTrue(window.descendants(matching: .any)["recording-enabled"].firstMatch.exists, "Recording opt-in missing")
                 XCTAssertTrue(window.descendants(matching: .any)["recording-periodic-keyframes"].firstMatch.exists, "Seek keyframe opt-in missing")
+            }
+            if screen == "settings-library" {
+                XCTAssertTrue(window.descendants(matching: .any)["library-grouping"].firstMatch.exists, "Recordings library settings missing")
+                XCTAssertTrue(window.descendants(matching: .any)["player-open-in"].firstMatch.exists, "Player settings missing")
+                XCTAssertTrue(window.descendants(matching: .any)["settings-search"].firstMatch.exists, "Settings search missing")
+            }
+            if screen == "recordings" {
+                XCTAssertTrue(window.descendants(matching: .any)["sidebar-recordings"].firstMatch.waitForExistence(timeout: 5), "Recordings sidebar entry missing")
             }
             if screen == "settings-shortcuts" {
                 XCTAssertTrue(window.staticTexts["Close Stream Window"].exists, "Shortcut bindings missing")

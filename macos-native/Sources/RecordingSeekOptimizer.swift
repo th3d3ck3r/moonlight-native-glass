@@ -17,6 +17,9 @@ import VideoToolbox
 final class RecordingSeekOptimizer {
     static let shared = RecordingSeekOptimizer()
     static let marker = "com.moonlightlg.needs-seek-optimization"
+    static let infoAttribute = "com.moonlightlg.info"
+    /// Posted on the main queue: userInfo "path" (String) and "progress" (Double, 0...1; absent when done).
+    static let progressChanged = Notification.Name("MoonlightLG.RecordingSeekOptimizer.progress")
     private static let keyframeSeconds = 2
 
     private let queue = DispatchQueue(label: "MoonlightLG.RecordingSeekOptimizer", qos: .background)
@@ -93,7 +96,33 @@ final class RecordingSeekOptimizer {
         _ = url.withUnsafeFileSystemRepresentation { path in path.map { removexattr($0, marker, 0) } }
     }
 
+    private func report(_ source: URL, _ progress: Double?) {
+        var info: [String: Any] = ["path": source.path]
+        if let progress { info["progress"] = progress }
+        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.progressChanged, object: nil, userInfo: info) }
+    }
+
+    static func readAttribute(_ url: URL, _ name: String) -> Data? {
+        url.withUnsafeFileSystemRepresentation { path -> Data? in
+            guard let path else { return nil }
+            let length = getxattr(path, name, nil, 0, 0, 0)
+            guard length > 0 else { return nil }
+            var data = Data(count: length)
+            let read = data.withUnsafeMutableBytes { getxattr(path, name, $0.baseAddress, length, 0, 0) }
+            return read == length ? data : nil
+        }
+    }
+    static func writeAttribute(_ url: URL, _ name: String, _ data: Data) {
+        _ = url.withUnsafeFileSystemRepresentation { path in
+            data.withUnsafeBytes { bytes in path.map { setxattr($0, name, bytes.baseAddress, data.count, 0, 0) } }
+        }
+    }
+
     private func optimize(_ source: URL) {
+        report(source, 0)
+        defer { report(source, nil) }
+        // Keep the host/game labels that the library reads.
+        let labels = Self.readAttribute(source, Self.infoAttribute)
         let temporary = source.deletingLastPathComponent()
             .appendingPathComponent(".MoonlightLG-seekable-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: temporary) }
@@ -114,6 +143,7 @@ final class RecordingSeekOptimizer {
             do {
                 _ = try FileManager.default.replaceItemAt(source, withItemAt: temporary)
                 Self.removeMarker(source)
+                if let labels { Self.writeAttribute(source, Self.infoAttribute, labels) }
             } catch {
                 NSLog("MoonlightLG: could not replace %@: %@", source.lastPathComponent, error.localizedDescription)
                 Self.removeMarker(source)
@@ -178,6 +208,8 @@ final class RecordingSeekOptimizer {
                 AVVideoYCbCrMatrixKey: matrix,
             ]
         }
+        // Keep the host, game and date labels written by the recorder.
+        writer.metadata = asset.metadata
         guard writer.canApply(outputSettings: videoSettings, forMediaType: .video) else { return .failed("encoder does not support this format") }
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
         videoInput.expectsMediaDataInRealTime = false
@@ -205,6 +237,9 @@ final class RecordingSeekOptimizer {
 
         // AVAssetWriter interleaves tracks, so each track is fed from its own queue.
         let group = DispatchGroup()
+        let total = CMTimeGetSeconds(asset.duration)
+        let origin = CMTimeGetSeconds(videoTrack.timeRange.start)
+        var lastReport = 0.0
         func pump(_ readerOutput: AVAssetReaderTrackOutput, into writerInput: AVAssetWriterInput, label: String) {
             group.enter()
             let feed = DispatchQueue(label: "MoonlightLG.RecordingSeekOptimizer.\(label)", qos: .background)
@@ -220,6 +255,13 @@ final class RecordingSeekOptimizer {
                     // While a stream runs, keep this at most twice real time so the
                     // live stream keeps priority on the decoder and encoder.
                     let media = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
+                    if label == "video", total > 0, media.isFinite {
+                        let now = ProcessInfo.processInfo.systemUptime
+                        if now - lastReport >= 0.5 {
+                            lastReport = now
+                            report(source, min(1, max(0, (media - (origin.isFinite ? origin : 0)) / total)))
+                        }
+                    }
                     if isStreaming, media.isFinite {
                         let now = ProcessInfo.processInfo.systemUptime
                         if let start = pacedFrom {

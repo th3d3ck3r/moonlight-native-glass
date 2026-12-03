@@ -8,6 +8,7 @@
 #include <cstring>
 #include "nativetitlebar.h"
 #include "nativeoverlay.h"
+#include "nativetheme.h"
 #include "nativeplaybackvolume.h"
 #include "nativestreamstats.h"
 

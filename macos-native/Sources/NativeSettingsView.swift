@@ -1,12 +1,13 @@
 import AppKit
 import SwiftUI
 import IOKit
+import UniformTypeIdentifiers
 
 private enum SettingsPane: String, CaseIterable, Identifiable {
-    case appearance = "Appearance", video = "Video", audio = "Audio", recording = "Recording", input = "Input", network = "Network", advanced = "Advanced", overlay = "Overlay", shortcuts = "Shortcuts"
+    case appearance = "Appearance", video = "Video", audio = "Audio", input = "Input", network = "Network", overlay = "Overlay", shortcuts = "Shortcuts", recording = "Recording", library = "Library & Player", advanced = "Advanced"
     var id: String { rawValue }
     var symbol: String {
-        switch self { case .appearance: "paintpalette"; case .video: "display"; case .audio: "speaker.wave.2"; case .recording: "record.circle"; case .input: "gamecontroller"; case .network: "network"; case .advanced: "slider.horizontal.3"; case .overlay: "rectangle.on.rectangle"; case .shortcuts: "keyboard" }
+        switch self { case .appearance: "paintpalette"; case .video: "display"; case .audio: "speaker.wave.2"; case .recording: "record.circle"; case .library: "play.rectangle.on.rectangle"; case .input: "gamecontroller"; case .network: "network"; case .advanced: "slider.horizontal.3"; case .overlay: "rectangle.on.rectangle"; case .shortcuts: "keyboard" }
     }
     var keys: [String] {
         switch self {
@@ -14,10 +15,33 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
         case .audio: ["audioConfig", "playAudioOnHost", "muteOnFocusLoss"]
         case .input: ["multiController", "gamepadMouse", "backgroundGamepad", "swapFaceButtons", "absoluteMouseMode", "absoluteTouchMode", "swapMouseButtons", "reverseScrollDirection", "captureSysKeysMode"]
         case .network: ["enableMdns", "detectNetworkBlocking", "connectionWarnings"]
-        case .appearance, .overlay, .shortcuts, .recording: []
+        case .appearance, .overlay, .shortcuts, .recording, .library: []
         case .advanced: ["gameOptimizations", "quitAppAfter", "configurationWarnings", "showPerformanceOverlay", "keepAwake", "unlockBitrate", "richPresence"]
         }
     }
+    /// Panes stored by the streaming engine (they need it running, and lock while streaming).
+    var engine: Bool { !keys.isEmpty }
+    /// Panes whose settings MoonlightLG stores itself, so it can restore their defaults.
+    var resettable: Bool { self == .appearance || self == .shortcuts || self == .recording || self == .library }
+    /// Searchable names of the settings in this pane, besides the engine's own fields.
+    var searchTitles: [String] {
+        switch self {
+        case .appearance: ["Crimson Glass", "Theme", "Touch Bar", "Show live stats on the main Touch Bar", "Use full Touch Bar"]
+        case .video: ["Resolution", "Asynchronous Metal Presentation"]
+        case .input: ["Mouse Diagnostics", "Capture comparison", "Controller"]
+        case .network: ["Test Internet Streaming Ports", "Local Network Settings"]
+        case .overlay: ["Glass Effects Over the Stream", "Statistics Overlay", "Show Graphs", "Statistics Size", "Statistics Position", "Stream Controls", "Choose and Order Buttons"]
+        case .shortcuts: ["Stream Shortcuts", "Keyboard Shortcuts", "Close Stream Window", "Disconnect", "Full Screen", "Statistics", "Show / Hide Controls", "Keyboard Capture", "Paste Clipboard", "Minimize"]
+        case .recording: ["Enable Recording Controls", "Original Stream Quality", "Custom Hardware Encoding", "Make Recordings Seekable", "Request Keyframes for Seeking", "Codec", "Recording Bitrate", "Instant Replay", "Replay Length", "Save Location", "Recordings Folder"]
+        case .library: ["Recordings Library", "Group Recordings", "Sort Recordings", "Grid or List", "Open Clips In", "Start Playing Automatically", "Resume Where You Left Off", "When a Clip Ends", "Trimmed Clips", "Confirm Before Deleting"]
+        case .audio, .advanced: []
+        }
+    }
+}
+
+private struct SettingMatch: Hashable {
+    let title: String
+    let pane: SettingsPane
 }
 
 struct NativeSettingsView: View {
@@ -32,88 +56,21 @@ struct NativeSettingsView: View {
     #endif
     @State private var touchBarError = false
     @State private var pane = SettingsPane.video
+    @State private var query = ""
+    @State private var resetToken = 0
+    @State private var transferMessage: String?
     @State private var nativeSize: VideoResolution?
     @State private var choseNative = false
     var body: some View {
         VStack(spacing: 0) {
             if store.preview { Label("Design preview · Sample settings", systemImage: "photo").font(.caption).foregroundStyle(.secondary).padding(.top, 10) }
-            Picker("Settings", selection: $pane) { ForEach(SettingsPane.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().padding(20)
-            if store.fields.isEmpty && pane != .overlay && pane != .shortcuts && pane != .appearance && pane != .recording {
-                ContentUnavailableView("Settings Unavailable", systemImage: "gearshape", description: Text("Open the main window and connect to the streaming engine first."))
-            } else {
-                Form {
-                    if pane != .overlay && pane != .shortcuts && pane != .appearance && pane != .recording {
-                        Section(pane.rawValue) {
-                            if pane == .video { resolutionPicker }
-                            ForEach(pane.keys.compactMap { key in store.fields.first { $0.id == key } }) { field in preference(field) }
-                        }
-                        .disabled(!store.ready || store.streamActive || store.pairing != nil)
-                    }
-                    if pane == .appearance {
-                        Section("Appearance") {
-                            Toggle("Crimson Glass", isOn: $crimson).accessibilityIdentifier("crimson-glass-toggle")
-                            Text("Near-black surfaces, crimson accents and matching moon artwork. Native Liquid Glass remains active on supported macOS versions. Turn off to use the original appearance.").foregroundStyle(.secondary)
-                        }
-                        Section("Touch Bar") {
-                            Toggle("Show live stats on the main Touch Bar", isOn: $touchBarLiveStats)
-                                .accessibilityIdentifier("touchbar-live-stats-toggle")
-                                .disabled(store.streamActive)
-                            Text("FPS, network latency and bitrate stay visible beside Capture and Controls. Full-width mode adds timing, drops and local hardware readings as space permits. The on-screen Statistics window is separate. Applies to the next stream.")
-                                .font(.callout).foregroundStyle(.secondary)
-                            Toggle("Use full Touch Bar", isOn: Binding(get: { touchBarFullWidth }, set: changeTouchBarWidth))
-                                .accessibilityIdentifier("touchbar-full-width-toggle")
-                            Text("Off by default: keep the macOS Control Strip. On: give MoonlightLG the full app bar by hiding the strip only for MoonlightLG and its streaming window. Turn off or switch apps to restore the system strip. Applies to the active library, settings or streaming window.")
-                                .font(.callout).foregroundStyle(.secondary)
-                            Text("Uses an undocumented AppKit presentation hook only while MoonlightLG is active. Compatibility varies by macOS version; other apps keep their normal bar.")
-                                .font(.caption).foregroundStyle(.secondary)
-                            if touchBarError || touchBarFullWidthUnavailable { Text("Full-width controls could not be displayed, or the previous per-app preference could not be restored. The standard Touch Bar has been restored.").foregroundStyle(.red) }
-                        }
-                    }
-                    if pane == .recording { RecordingSettings().disabled(store.streamActive) }
-                    if pane == .overlay { OverlaySettings() }
-                    if pane == .shortcuts { ShortcutSettings() }
-                    if pane == .video {
-                        #if arch(arm64)
-                        Section("Apple Silicon Experiment") {
-                            Toggle("Asynchronous Metal Presentation", isOn: $asyncMetalPresentation)
-                                .accessibilityIdentifier("async-metal-presentation-toggle")
-                            Text("Applies to the next stream. Select Metal, enable Vertical Sync, and use hardware video decoding for this comparison.")
-                                .font(.callout).foregroundStyle(.secondary)
-                        }.disabled(store.streamActive)
-                        #endif
-                        Section {
-                            Text("Automatic selections use Moonlight Qt's normal capability checks. HDR and codecs depend on your Mac, display and host.").font(.callout).foregroundStyle(.secondary)
-                        }
-                    }
-                    if pane == .input {
-                        Section("Mouse Diagnostics") {
-                            Picker("Capture comparison", selection: $mouseDiagnostics) {
-                                Text("Off").tag(0)
-                                Text("Log MoonlightLG Capture").tag(1)
-                                Text("Log Stock Focus Behavior").tag(2)
-                            }.accessibilityIdentifier("mouse-capture-comparison")
-                            Text("Applies to the next stream. Stock focus behavior tests relative mouse mode and may require clicking the stream to capture again after switching windows. Timing and capture counts go to the stream log.")
-                                .font(.callout).foregroundStyle(.secondary)
-                        }.disabled(store.streamActive)
-                        Section { Text("Hide the stream window with Close Stream Window (Control–Option–Shift–Q by default). End the stream with Disconnect or Start + Select + L1 + R1. Disconnect and Exit also quits the host game. In the library, use the D-pad to select games, A to launch, and shoulder buttons to switch computers.").foregroundStyle(.secondary) }
-                    }
-                    if pane == .network {
-                        Section {
-                            Button(store.testingConnection ? "Testing Internet Streaming Ports…" : "Test Internet Streaming Ports") { store.testConnection() }
-                                .disabled(store.testingConnection)
-                            Button("Open Local Network Settings") {
-                                if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork") { NSWorkspace.shared.open(url) }
-                            }
-                            Text("Allow MoonlightLG to access your local network. Host networking and pairing are handled by the Moonlight Qt engine.").foregroundStyle(.secondary)
-                        }
-                        .disabled(!store.ready || store.streamActive || store.pairing != nil)
-                    }
-                }.formStyle(.grouped)
-                    .scrollContentBackground(crimson ? .hidden : .automatic)
+            HStack(spacing: 0) {
+                sidebar.frame(width: 210)
+                Divider()
+                paneContent.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Divider()
-            Text(store.streamActive ? "Stream settings are locked while streaming. Overlay controls remain available." : "Changes save automatically. App updates are manual.")
+            Text(transferMessage ?? (store.streamActive ? "Stream settings are locked while streaming. Overlay controls remain available." : "Changes save automatically. App updates are manual."))
                 .font(.caption).foregroundStyle(.secondary).padding(12)
         }
         .crimsonGlassTheme()
@@ -132,11 +89,264 @@ struct NativeSettingsView: View {
             refreshNativeResolution()
             guard store.preview, let screen = nativeArgument("--preview-screen") else { return }
             let name = screen.replacingOccurrences(of: "settings-", with: "").capitalized
-            pane = screen == "settings-overlay" ? .overlay : (SettingsPane(rawValue: name) ?? .video)
+            if screen == "settings-overlay" { pane = .overlay }
+            else if screen == "settings-library" { pane = .library }
+            else { pane = SettingsPane(rawValue: name) ?? .video }
         }
         .alert(item: Binding(get: { store.message?.settingsScene == true ? store.message : nil }, set: { store.message = $0 })) { message in
             Alert(title: Text(message.title), message: Text(message.detail), dismissButton: .default(Text("OK")))
         }
+    }
+
+    // MARK: Sidebar and search
+
+    private var matches: [SettingMatch] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return [] }
+        var found: [SettingMatch] = []
+        for candidate in SettingsPane.allCases {
+            let titles = candidate.keys.map(label) + candidate.searchTitles
+            let hits = titles.filter { $0.localizedCaseInsensitiveContains(text) }
+            if hits.isEmpty && candidate.rawValue.localizedCaseInsensitiveContains(text) {
+                found.append(SettingMatch(title: candidate.rawValue, pane: candidate))
+            }
+            for title in hits where !found.contains(SettingMatch(title: title, pane: candidate)) {
+                found.append(SettingMatch(title: title, pane: candidate))
+            }
+        }
+        return found
+    }
+
+    private var paneSelection: Binding<SettingsPane?> {
+        Binding(get: { pane }, set: { if let value = $0 { pane = value } })
+    }
+
+    private var sidebar: some View {
+        VStack(spacing: 0) {
+            TextField("Search Settings", text: $query)
+                .textFieldStyle(.roundedBorder).padding(10)
+                .accessibilityIdentifier("settings-search")
+            if query.isEmpty {
+                List(selection: paneSelection) {
+                    ForEach(SettingsPane.allCases) { item in
+                        Label(item.rawValue, systemImage: item.symbol).tag(item)
+                            .accessibilityIdentifier("settings-pane-" + item.rawValue.lowercased())
+                    }
+                }.listStyle(.sidebar)
+            } else {
+                searchResults
+            }
+            Divider()
+            HStack(spacing: 8) {
+                Button("Export…") { exportSettings() }.help("Save all MoonlightLG settings to a file")
+                Button("Import…") { importSettings() }.help("Load settings from a file").disabled(store.streamActive)
+            }.controlSize(.small).padding(10)
+        }
+    }
+
+    @ViewBuilder private var searchResults: some View {
+        let found = matches
+        if found.isEmpty {
+            ContentUnavailableView.search(text: query).frame(maxHeight: .infinity)
+        } else {
+            List {
+                ForEach(found, id: \.self) { match in
+                    Button { pane = match.pane; query = "" } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(match.title).lineLimit(2)
+                            Label(match.pane.rawValue, systemImage: match.pane.symbol).font(.caption).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+            }.listStyle(.sidebar)
+        }
+    }
+
+    // MARK: Panes
+
+    @ViewBuilder private var paneContent: some View {
+        if store.fields.isEmpty && pane.engine {
+            ContentUnavailableView("Settings Unavailable", systemImage: "gearshape", description: Text("Open the main window and connect to the streaming engine first."))
+        } else {
+            Form {
+                if pane.engine {
+                    Section(pane.rawValue) {
+                        if pane == .video { resolutionPicker }
+                        ForEach(pane.keys.compactMap { key in store.fields.first { $0.id == key } }) { field in preference(field) }
+                    }
+                    .disabled(!store.ready || store.streamActive || store.pairing != nil)
+                }
+                if pane == .appearance { appearanceSections }
+                if pane == .recording { RecordingSettings().disabled(store.streamActive) }
+                if pane == .library { LibraryPlayerSettings() }
+                if pane == .overlay { OverlaySettings() }
+                if pane == .shortcuts { ShortcutSettings() }
+                if pane == .video { videoExtras }
+                if pane == .input { inputExtras }
+                if pane == .network { networkExtras }
+                if pane.resettable {
+                    Section {
+                        Button("Restore \(pane.rawValue) Defaults") { reset(pane) }
+                            .accessibilityIdentifier("settings-reset-" + pane.rawValue.lowercased())
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .scrollContentBackground(crimson ? .hidden : .automatic)
+            .id("\(pane.rawValue)-\(resetToken)")
+        }
+    }
+
+    @ViewBuilder private var appearanceSections: some View {
+        Section("Appearance") {
+            Toggle("Crimson Glass", isOn: $crimson).accessibilityIdentifier("crimson-glass-toggle")
+            Text("Near-black surfaces, crimson accents and matching moon artwork across the library, recordings, connection screen, stream overlays and Touch Bar. Native Liquid Glass remains active on supported macOS versions. Turn off to use the original appearance with your Mac's accent color.").foregroundStyle(.secondary)
+        }
+        Section("Touch Bar") {
+            Toggle("Show live stats on the main Touch Bar", isOn: $touchBarLiveStats)
+                .accessibilityIdentifier("touchbar-live-stats-toggle")
+                .disabled(store.streamActive)
+            Text("FPS, network latency and bitrate stay visible beside Capture and Controls. Full-width mode adds timing, drops and local hardware readings as space permits. The on-screen Statistics window is separate. Applies to the next stream.")
+                .font(.callout).foregroundStyle(.secondary)
+            Toggle("Use full Touch Bar", isOn: Binding(get: { touchBarFullWidth }, set: changeTouchBarWidth))
+                .accessibilityIdentifier("touchbar-full-width-toggle")
+            Text("Off by default: keep the macOS Control Strip. On: give MoonlightLG the full app bar by hiding the strip only for MoonlightLG and its streaming window. Turn off or switch apps to restore the system strip. Applies to the active library, settings or streaming window.")
+                .font(.callout).foregroundStyle(.secondary)
+            Text("Uses an undocumented AppKit presentation hook only while MoonlightLG is active. Compatibility varies by macOS version; other apps keep their normal bar.")
+                .font(.caption).foregroundStyle(.secondary)
+            if touchBarError || touchBarFullWidthUnavailable { Text("Full-width controls could not be displayed, or the previous per-app preference could not be restored. The standard Touch Bar has been restored.").foregroundStyle(.red) }
+        }
+    }
+
+    @ViewBuilder private var videoExtras: some View {
+        #if arch(arm64)
+        Section("Apple Silicon Experiment") {
+            Toggle("Asynchronous Metal Presentation", isOn: $asyncMetalPresentation)
+                .accessibilityIdentifier("async-metal-presentation-toggle")
+            Text("Applies to the next stream. Select Metal, enable Vertical Sync, and use hardware video decoding for this comparison.")
+                .font(.callout).foregroundStyle(.secondary)
+        }.disabled(store.streamActive)
+        #endif
+        Section {
+            Text("Automatic selections use Moonlight Qt's normal capability checks. HDR and codecs depend on your Mac, display and host.").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var inputExtras: some View {
+        Section("Mouse Diagnostics") {
+            Picker("Capture comparison", selection: $mouseDiagnostics) {
+                Text("Off").tag(0)
+                Text("Log MoonlightLG Capture").tag(1)
+                Text("Log Stock Focus Behavior").tag(2)
+            }.accessibilityIdentifier("mouse-capture-comparison")
+            Text("Applies to the next stream. Stock focus behavior tests relative mouse mode and may require clicking the stream to capture again after switching windows. Timing and capture counts go to the stream log.")
+                .font(.callout).foregroundStyle(.secondary)
+        }.disabled(store.streamActive)
+        Section { Text("Hide the stream window with Close Stream Window (Control–Option–Shift–Q by default). End the stream with Disconnect or Start + Select + L1 + R1. Disconnect and Exit also quits the host game. In the library, use the D-pad to select games, A to launch, and shoulder buttons to switch computers.").foregroundStyle(.secondary) }
+    }
+
+    @ViewBuilder private var networkExtras: some View {
+        Section {
+            Button(store.testingConnection ? "Testing Internet Streaming Ports…" : "Test Internet Streaming Ports") { store.testConnection() }
+                .disabled(store.testingConnection)
+            Button("Open Local Network Settings") {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork") { NSWorkspace.shared.open(url) }
+            }
+            Text("Allow MoonlightLG to access your local network. Host networking and pairing are handled by the Moonlight Qt engine.").foregroundStyle(.secondary)
+        }
+        .disabled(!store.ready || store.streamActive || store.pairing != nil)
+    }
+
+    // MARK: Reset, export and import
+
+    private static let overlaySuite = NativeCrimsonTheme.suite
+    private static let recorderKeys = ["enabled", "mode", "periodicKeyframes", "seekOptimize", "codec", "resolution", "fps", "bitrate", "replay", "replaySeconds", "directory"]
+
+    private func notifyOverlay() {
+        UserDefaults(suiteName: Self.overlaySuite)?.synchronize()
+        DistributedNotificationCenter.default().postNotificationName(NativeCrimsonTheme.changed, object: nil, userInfo: nil, deliverImmediately: true)
+    }
+
+    private func reset(_ target: SettingsPane) {
+        switch target {
+        case .appearance:
+            crimson = true; touchBarLiveStats = true
+            if touchBarFullWidth { changeTouchBarWidth(false) }
+        case .shortcuts:
+            UserDefaults(suiteName: Self.overlaySuite)?.removeObject(forKey: "shortcuts"); notifyOverlay()
+        case .recording:
+            let defaults = RecordingPreferences.defaults
+            for key in Self.recorderKeys { defaults.removeObject(forKey: key) }
+        case .library:
+            for key in RecordingPreferences.libraryKeys { RecordingPreferences.defaults.removeObject(forKey: key) }
+        default: break
+        }
+        resetToken += 1
+    }
+
+    /// JSON-safe copy of a preference domain.
+    private static func portable(_ values: [String: Any], excluding: Set<String> = []) -> [String: Any] {
+        values.filter { !excluding.contains($0.key) && JSONSerialization.isValidJSONObject([$0.value]) }
+    }
+
+    private func exportSettings() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "MoonlightLG Settings.json"
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["MoonlightLGVersion"] as? String ?? ""
+        let channel = info["MoonlightLGReleaseChannel"] as? String ?? ""
+        let document: [String: Any] = [
+            "format": "MoonlightLG Settings",
+            "formatVersion": 1,
+            "appVersion": channel == "stable" ? version : version + channel,
+            "streaming": Self.portable(store.values),
+            "overlay": Self.portable(UserDefaults.standard.persistentDomain(forName: Self.overlaySuite) ?? [:]),
+            "recording": Self.portable(UserDefaults.standard.persistentDomain(forName: RecordingPreferences.suite) ?? [:],
+                                       excluding: [RecordingPreferences.positions, RecordingPreferences.lastSeen]),
+            "app": Self.portable([NativeCrimsonTheme.key: crimson, EngineStore.mouseDiagnosticsKey: mouseDiagnostics]),
+        ]
+        do {
+            let data = try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])
+            try data.write(to: url, options: .atomic)
+            transferMessage = "Settings exported to \(url.lastPathComponent)."
+        } catch {
+            transferMessage = "Settings could not be exported: \(error.localizedDescription)"
+        }
+    }
+
+    private func importSettings() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let data = try? Data(contentsOf: url),
+              let document = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              document["format"] as? String == "MoonlightLG Settings" else {
+            transferMessage = "That file is not a MoonlightLG settings export."
+            return
+        }
+        // Streaming settings: only the keys this engine knows.
+        var applied = 0
+        if let streaming = document["streaming"] as? [String: Any], !store.streamActive {
+            for (key, value) in streaming where store.values[key] != nil {
+                store.set(key, value); applied += 1
+            }
+        }
+        if let overlay = document["overlay"] as? [String: Any], let defaults = UserDefaults(suiteName: Self.overlaySuite) {
+            for (key, value) in overlay { defaults.set(value, forKey: key); applied += 1 }
+            notifyOverlay()
+        }
+        if let recording = document["recording"] as? [String: Any] {
+            for (key, value) in recording { RecordingPreferences.defaults.set(value, forKey: key); applied += 1 }
+        }
+        if let app = document["app"] as? [String: Any] {
+            if let value = app[NativeCrimsonTheme.key] as? Bool { crimson = value; applied += 1 }
+            if let value = app[EngineStore.mouseDiagnosticsKey] as? Int { mouseDiagnostics = value; applied += 1 }
+        }
+        resetToken += 1
+        transferMessage = "Imported \(applied) settings from \(url.lastPathComponent)."
     }
     private func changeTouchBarWidth(_ enabled: Bool) {
         if store.preview { touchBarFullWidth = enabled; return }
@@ -450,6 +660,57 @@ private struct RecordingSettings: View {
                 NSWorkspace.shared.open(url)
             }
             Text("Audio is captured independently of local mute. Movies are written in fragments so a partial file may remain playable after an interruption. Disk limits and writer errors stop recording while the stream continues.").foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Settings for the Recordings library and its built-in player.
+private struct LibraryPlayerSettings: View {
+    @AppStorage(RecordingPreferences.grouping, store: RecordingPreferences.defaults) private var grouping = "hostGame"
+    @AppStorage(RecordingPreferences.sort, store: RecordingPreferences.defaults) private var sort = "newest"
+    @AppStorage(RecordingPreferences.layout, store: RecordingPreferences.defaults) private var layout = "grid"
+    @AppStorage(RecordingPreferences.openIn, store: RecordingPreferences.defaults) private var openIn = "library"
+    @AppStorage(RecordingPreferences.autoplay, store: RecordingPreferences.defaults) private var autoplay = true
+    @AppStorage(RecordingPreferences.resume, store: RecordingPreferences.defaults) private var resume = true
+    @AppStorage(RecordingPreferences.endAction, store: RecordingPreferences.defaults) private var endAction = "stop"
+    @AppStorage(RecordingPreferences.trimMode, store: RecordingPreferences.defaults) private var trimMode = "copy"
+    @AppStorage(RecordingPreferences.confirmDelete, store: RecordingPreferences.defaults) private var confirmDelete = "always"
+    var body: some View {
+        Section("Recordings Library") {
+            Picker("Group Recordings", selection: $grouping) {
+                Text("Host, then Game").tag("hostGame"); Text("Game").tag("game"); Text("Date").tag("date")
+            }.accessibilityIdentifier("library-grouping")
+            Picker("Sort Within Groups", selection: $sort) {
+                Text("Newest First").tag("newest"); Text("Oldest First").tag("oldest")
+                Text("Longest First").tag("longest"); Text("Largest First").tag("largest")
+            }
+            Picker("Layout", selection: $layout) { Text("Grid").tag("grid"); Text("List").tag("list") }
+            Text("Open Recordings in the library sidebar. Thumbnails and lengths are read only while you are not streaming.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        Section("Player") {
+            Picker("Open Clips In", selection: $openIn) {
+                Text("The Library Window").tag("library"); Text("A Separate Window").tag("window")
+            }.accessibilityIdentifier("player-open-in")
+            Toggle("Start Playing Automatically", isOn: $autoplay)
+            Toggle("Resume Where You Left Off", isOn: $resume)
+            Picker("When a Clip Ends", selection: $endAction) {
+                Text("Stop").tag("stop"); Text("Play the Next Clip").tag("next"); Text("Loop").tag("loop")
+            }
+            Text("Shift–Left Arrow and Shift–Right Arrow move between clips. Command–[ goes back to Recordings.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        Section("Trim and Delete") {
+            Picker("Trimmed Clips", selection: $trimMode) {
+                Text("Save as a New Copy").tag("copy"); Text("Replace the Original").tag("replace")
+            }
+            Text("Trimming never re-encodes: it is instant and keeps the original quality. Replacing moves the original to the Trash, and Edit → Undo brings it back.")
+                .font(.callout).foregroundStyle(.secondary)
+            Picker("Confirm Before Deleting", selection: $confirmDelete) {
+                Text("Always").tag("always"); Text("Only When Deleting Several").tag("bulk"); Text("Never").tag("never")
+            }
+            Text("Deleted recordings go to the Trash. Edit → Undo restores them.")
+                .font(.callout).foregroundStyle(.secondary)
         }
     }
 }

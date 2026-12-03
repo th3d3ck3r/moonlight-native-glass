@@ -23,7 +23,7 @@ struct NativeConnectionView: View {
     @Environment(\.crimsonGlassEnabled) private var crimson
     @State private var startedAt = Date()
     @State private var frozenAt: Date?
-    private var accent: Color { crimson ? NativeCrimsonTheme.highlight : Color(red: 0.4, green: 0.8, blue: 1) }
+    private var accent: Color { NativeCrimsonTheme.stageAccent(crimson) }
     private var ready: Bool { journey.phase == .connected || journey.phase == .entering }
     /// Seconds for the scene to ease into its connected state.
     private static let connectEase = 1.2
@@ -88,11 +88,11 @@ struct NativeConnectionView: View {
                 }
             }
             .padding(22).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusPanel))
             .padding(.horizontal, 24).padding(.bottom, 24)
         }
         .foregroundStyle(.white)
-        .background(Color(red: 0.015, green: 0.02, blue: 0.035))
+        .background(NativeCrimsonTheme.stage(crimson))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("connection-journey")
         .environment(\.colorScheme, .dark)

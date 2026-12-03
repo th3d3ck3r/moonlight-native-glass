@@ -7,7 +7,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MLG_RECORDER_ABI 5u
+#define MLG_RECORDER_ABI 6u
 #define MLG_RECORDER_MAX_CHUNKS 65536u
 #define MLG_RECORDER_MAX_FRAME_BYTES (32u*1024u*1024u)
 enum MLGRecorderRejection {
@@ -23,6 +23,10 @@ typedef struct {
     uint32_t audio_streams, audio_coupled, audio_frame_samples; uint8_t audio_mapping[8];
     const char* directory; /* copied by create; local filesystem path */
     uint32_t periodic_keyframes; /* opt-in source-copy recording only */
+    /* ABI 6: optional labels for file names and movie metadata (UTF-8, copied by create). */
+    const char* host_name;
+    const char* game_name;
+    uint32_t hdr; /* source stream is 10-bit HDR */
 } MLGRecorderConfig;
 typedef struct {
     uint32_t size, active, recording, buffering, replay_ready, saving, failed, waiting_keyframe;

@@ -14,6 +14,24 @@ enum NativeCrimsonTheme {
     static let surface = Color(red: 0.045, green: 0.025, blue: 0.035)
     static let card = Color(red: 0.10, green: 0.055, blue: 0.07)
     static let windowColor = NSColor(srgbRed: 0.045, green: 0.025, blue: 0.035, alpha: 1)
+    /// The original Moonlight connection backdrop (space scene).
+    static let moonlightStage = Color(red: 0.015, green: 0.02, blue: 0.035)
+
+    // Shared design tokens. Every screen reads its colors and rounding from
+    // here (the engine's stream panels use app/native/nativetheme.h), so
+    // Crimson Glass and the original appearance stay consistent everywhere.
+    static let radiusSmall: CGFloat = 8   // selections, badges, small controls
+    static let radiusCard: CGFloat = 12   // cards, thumbnails, stream panels
+    static let radiusPanel: CGFloat = 16  // larger panels and focus rings around cards
+    static func tint(_ crimson: Bool) -> Color { crimson ? accent : Color.accentColor }
+    static func surfaceColor(_ crimson: Bool) -> Color { crimson ? surface : Color(nsColor: .windowBackgroundColor) }
+    static func cardColor(_ crimson: Bool) -> Color { crimson ? card : Color(nsColor: .controlBackgroundColor) }
+    static func borderColor(_ crimson: Bool) -> Color { crimson ? ruby.opacity(0.5) : Color(nsColor: .separatorColor) }
+    static func selectionColor(_ crimson: Bool, active: Bool) -> Color { crimson ? (active ? ruby : card) : Color.clear }
+    static func onlineColor(_ crimson: Bool) -> Color { crimson ? Color(red: 0.40, green: 0.85, blue: 0.58) : Color(nsColor: .systemGreen) }
+    static func stage(_ crimson: Bool) -> Color { crimson ? surface : moonlightStage }
+    /// Text and highlights drawn on the dark connection stage.
+    static func stageAccent(_ crimson: Bool) -> Color { crimson ? highlight : Color(red: 0.4, green: 0.8, blue: 1) }
     static var bootResource: URL? {
         Bundle.main.url(forResource: enabled ? "crimson-moon" : "boot-moon", withExtension: "png")
     }

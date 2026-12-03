@@ -121,7 +121,7 @@ static MLHardwareSample sharedHardwareSample() {
             // Solid surface: a blur here would re-sample the video every frame.
             effect=[[[NSView alloc] initWithFrame:self.bounds] autorelease];
             effect.wantsLayer=YES; effect.layer.cornerRadius=12;
-            effect.layer.backgroundColor=[NSColor colorWithSRGBRed:.035 green:.025 blue:.03 alpha:.82].CGColor;
+            effect.layer.backgroundColor=nativeThemeSurface(.82).CGColor;
         } else if (@available(macOS 26.0,*)) {
             NSGlassEffectView* glass=[[[NSGlassEffectView alloc] initWithFrame:self.bounds] autorelease];
             glass.cornerRadius=12; glass.contentView=[[[NSView alloc] initWithFrame:self.bounds] autorelease];
@@ -183,7 +183,7 @@ static MLHardwareSample sharedHardwareSample() {
         NSSlider* opacity=[[[MLStreamVolumeSlider alloc] initWithFrame:NSMakeRect(74,100,184,24)] autorelease];
         opacity.minValue=.35; opacity.maxValue=1; opacity.doubleValue=self.alphaValue;
         opacity.target=self; opacity.action=@selector(opacity:); opacity.continuous=YES;
-        opacity.trackFillColor=crimsonEnabled() ? [NSColor colorWithSRGBRed:.95 green:.19 blue:.32 alpha:1] : nil;
+        opacity.trackFillColor=crimsonEnabled() ? nativeThemeAccent() : nil;
         opacity.frame=NSMakeRect(74,100,184,24); [opacity setAccessibilityLabel:@"Hardware Monitor Opacity"];
         [self.adjustments addSubview:opacity];
         NSTextField* label=[NSTextField labelWithString:@"Opacity"]; label.frame=NSMakeRect(10,103,64,20); [self.adjustments addSubview:label];
@@ -284,8 +284,8 @@ static MLHardwareSample sharedHardwareSample() {
 - (void)drawRect:(NSRect)dirty {
     [super drawRect:dirty];
     BOOL crimson=crimsonEnabled();
-    NSColor* accent=crimson ? [NSColor colorWithSRGBRed:.95 green:.19 blue:.32 alpha:1] : NSColor.controlAccentColor;
-    [[NSColor colorWithSRGBRed:.035 green:.025 blue:.03 alpha:NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency ? 1 : .48] setFill];
+    NSColor* accent=nativeThemeAccentFor(crimson);
+    [nativeThemeSurface(NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency ? 1 : .48) setFill];
     [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:12 yRadius:12] fill];
     [[accent colorWithAlphaComponent:.4] setStroke]; [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds,.5,.5) xRadius:12 yRadius:12] stroke];
     NSDictionary* small=@{NSFontAttributeName:[NSFont systemFontOfSize:11 weight:NSFontWeightMedium],NSForegroundColorAttributeName:NSColor.secondaryLabelColor};

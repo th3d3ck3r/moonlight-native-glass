@@ -67,6 +67,10 @@ struct LibraryView: View {
         .onChange(of: store.streamActive) { _, active in if active { controller.stop() } else { configureController() } }
         .onChange(of: store.connectionJourney?.id) { _, id in if id != nil { controller.stop() } else { configureController() } }
         .onChange(of: store.selectedID) { _, _ in focusedGame = nil; search = "" }
+        .onChange(of: store.recordingsSelected) { _, selected in
+            focusedGame = nil; search = ""
+            if !selected { RecordingLibrary.shared.playing = nil }
+        }
     }
 
     private var splitView: some View {
@@ -74,25 +78,58 @@ struct LibraryView: View {
     }
 
     private var sidebar: some View {
-        List(selection: $store.selectedID) {
+        List(selection: sidebarSelection) {
             Section("Computers") {
                 ForEach(store.computers) { computer in
                     ComputerRow(computer: computer)
                         // Paint inside the native selection without replacing
                         // List's selection binding, focus or keyboard handling.
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(crimson && store.selectedID == computer.id
-                            ? (activeState == .inactive ? NativeCrimsonTheme.card : NativeCrimsonTheme.ruby)
-                            : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                        .background(store.selectedID == computer.id && !store.recordingsSelected
+                            ? NativeCrimsonTheme.selectionColor(crimson, active: activeState != .inactive)
+                            : Color.clear, in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusSmall))
                         .padding(.horizontal, -8).padding(.vertical, -2)
                         .tag(computer.id)
                         .contextMenu { computerActions(computer) }
                 }
             }
+            Section("Library") {
+                RecordingsSidebarRow(library: RecordingLibrary.shared)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(store.recordingsSelected
+                        ? NativeCrimsonTheme.selectionColor(crimson, active: activeState != .inactive)
+                        : Color.clear, in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusSmall))
+                    .padding(.horizontal, -8).padding(.vertical, -2)
+                    .tag(Self.recordingsTag)
+            }
         }
         .listStyle(.sidebar)
         .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 340)
         .navigationTitle("Computers")
+    }
+
+    /// The sidebar selects either a computer or the Recordings library.
+    private static let recordingsTag = "moonlightlg.sidebar.recordings"
+    private var sidebarSelection: Binding<String?> {
+        Binding(get: { store.recordingsSelected ? Self.recordingsTag : store.selectedID },
+                set: { value in
+                    if value == Self.recordingsTag {
+                        store.recordingsSelected = true
+                    } else {
+                        store.recordingsSelected = false
+                        store.selectedID = value
+                    }
+                })
+    }
+
+    private var detailTitle: String {
+        store.recordingsSelected ? "Recordings" : (store.selected?.name ?? "MoonlightLG")
+    }
+
+    @ViewBuilder private var detailContent: some View {
+        if store.recordingsSelected { RecordingsView(library: RecordingLibrary.shared, search: search) }
+        else if let computer = store.selected { library(computer) }
+        else { computersOverview }
     }
 
     private var detail: some View {
@@ -101,20 +138,19 @@ struct LibraryView: View {
                 Label("Design preview · Sample content", systemImage: "photo")
                     .font(.callout).foregroundStyle(.secondary).padding(10)
             }
-            if let computer = store.selected { library(computer) }
-            else { computersOverview }
+            detailContent
             statusBar
         }
-        .background(crimson ? NativeCrimsonTheme.surface : Color(nsColor: .windowBackgroundColor))
-        .navigationTitle(store.selected?.name ?? "MoonlightLG")
-        .searchable(text: $search, prompt: "Search games")
+        .background(NativeCrimsonTheme.surfaceColor(crimson))
+        .navigationTitle(detailTitle)
+        .searchable(text: $search, prompt: store.recordingsSelected ? "Search recordings" : "Search games")
         .toolbar {
             ToolbarItemGroup {
                 Button { addPresented = true } label: { Label("Add Computer", systemImage: "plus") }
                     .help("Add a computer by hostname or IP address").disabled(!controlsEnabled)
                 Button { store.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .help("Refresh computers").disabled(store.streamActive)
-                if let computer = store.selected {
+                if let computer = store.selected, !store.recordingsSelected {
                     Button { details = computer } label: { Label("Computer Details", systemImage: "info.circle") }
                         .help("Show computer details")
                 }
@@ -230,7 +266,7 @@ struct LibraryView: View {
                                 Button { if resumable { store.restoreStreamWindow() } else { store.startStream(computer, game: game) } } label: {
                                     GameCard(game: game, running: computer.runningApp == game.id)
                                         .padding(4)
-                                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(focusedGame == game.id ? (crimson ? NativeCrimsonTheme.accent : Color.accentColor) : .clear, lineWidth: 2))
+                                        .overlay(RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusPanel).strokeBorder(focusedGame == game.id ? NativeCrimsonTheme.tint(crimson) : .clear, lineWidth: 2))
                                 }
                                 .buttonStyle(.plain)
                                 .focused($focusedGame, equals: game.id)
@@ -273,7 +309,7 @@ struct LibraryView: View {
                                     Text(computer.name).font(.headline)
                                     Text(computer.status).font(.callout).foregroundStyle(.secondary)
                                 }.frame(maxWidth: .infinity).padding(28)
-                                    .background(crimson ? NativeCrimsonTheme.card : Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 16))
+                                    .background(NativeCrimsonTheme.cardColor(crimson), in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusCard))
                             }.buttonStyle(.plain)
                         }
                     }.padding(24)
@@ -345,6 +381,8 @@ struct LibraryView: View {
             addPresented = true
         } else if screen == "details" {
             details = store.selected
+        } else if screen == "recordings" {
+            store.recordingsSelected = true
         } else if screen == "pair", let computer = store.selected {
             store.pairing = PairingRequest(computer: computer, pin: "1234")
         }
@@ -367,6 +405,7 @@ struct LibraryView: View {
 
 struct ComputerRow: View {
     let computer: Computer
+    @Environment(\.crimsonGlassEnabled) private var crimson
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "desktopcomputer").foregroundStyle(.secondary).accessibilityHidden(true)
@@ -375,7 +414,7 @@ struct ComputerRow: View {
                 Text(computer.status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
-            Circle().fill(computer.online ? Color.green : Color.secondary).frame(width: 6, height: 6).accessibilityHidden(true)
+            Circle().fill(computer.online ? NativeCrimsonTheme.onlineColor(crimson) : Color.secondary).frame(width: 6, height: 6).accessibilityHidden(true)
         }.padding(.vertical, 4).accessibilityElement(children: .combine)
     }
 }
@@ -403,13 +442,13 @@ struct GameCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12).fill(crimson ? NativeCrimsonTheme.card : Color(nsColor: .controlBackgroundColor))
+                RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusCard).fill(NativeCrimsonTheme.cardColor(crimson))
                 if let artwork { Image(nsImage: artwork).resizable().scaledToFill().clipped() }
                 else { Image(systemName: game.name == "Desktop" ? "desktopcomputer" : "gamecontroller").font(.system(size: 38)).foregroundStyle(.secondary) }
             }
             .aspectRatio(2.0 / 3.0, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(hover ? (crimson ? NativeCrimsonTheme.accent : Color.accentColor) : (crimson ? NativeCrimsonTheme.ruby.opacity(0.5) : Color(nsColor: .separatorColor)), lineWidth: hover ? 2 : 0.5))
+            .clipShape(RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusCard))
+            .overlay(RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusCard).strokeBorder(hover ? NativeCrimsonTheme.tint(crimson) : NativeCrimsonTheme.borderColor(crimson), lineWidth: hover ? 2 : 0.5))
             Text(game.name).font(.headline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             if running { Label("Running", systemImage: "play.fill").font(.caption).foregroundStyle(.secondary) }
             else if game.hidden { Label("Hidden", systemImage: "eye.slash").font(.caption).foregroundStyle(.secondary) }

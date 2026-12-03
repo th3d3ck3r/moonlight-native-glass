@@ -2,6 +2,7 @@
 #import <QuartzCore/QuartzCore.h>
 #include "nativeoverlay.h"
 #include "nativetitlebar.h"
+#include "nativetheme.h"
 #include <SDL_syswm.h>
 #include <atomic>
 #include <mutex>
@@ -17,10 +18,10 @@ static BOOL crimsonEnabled() { return crimsonAppearance; }
 static BOOL glassOverlays = NO;
 bool nativeOverlayUsesGlass() { return glassOverlays; }
 static NSColor* solidSurfaceColor(BOOL crimson, BOOL opaque) {
-    NSColor* base = crimson ? [NSColor colorWithSRGBRed:0.045 green:0.025 blue:0.035 alpha:1] : NSColor.windowBackgroundColor;
+    NSColor* base = crimson ? nativeThemeSurface(1) : NSColor.windowBackgroundColor;
     return [base colorWithAlphaComponent:opaque ? 1 : 0.86];
 }
-static NSColor* crimsonAccent() { return [NSColor colorWithSRGBRed:0.95 green:0.19 blue:0.32 alpha:1]; }
+static NSColor* crimsonAccent() { return nativeThemeAccent(); }
 static NSString* const changed = @"com.moonlight-stream.NativeGlass.overlaySettingsChanged";
 static NSString* const toggle = @"com.moonlight-stream.NativeGlass.toggleStreamControls";
 static std::atomic<bool> configured(false);
@@ -95,7 +96,7 @@ static void applyPanelTheme(NSPanel* panel) {
         [content addSubview:wash positioned:NSWindowBelow relativeTo:nil];
     }
     wash.frame = content.bounds; wash.hidden = !crimson;
-    wash.layer.backgroundColor = (reduce ? [NSColor colorWithSRGBRed:0.045 green:0.025 blue:0.035 alpha:1] : [NSColor colorWithSRGBRed:0.20 green:0.025 blue:0.065 alpha:0.24]).CGColor;
+    wash.layer.backgroundColor = (reduce ? nativeThemeSurface(1) : nativeThemeWash(0.24)).CGColor;
     wash.layer.borderColor = [crimsonAccent() colorWithAlphaComponent:0.5].CGColor;
     wash.layer.borderWidth = 1;
 }

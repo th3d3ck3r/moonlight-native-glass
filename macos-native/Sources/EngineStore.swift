@@ -143,7 +143,12 @@ struct PairingRequest: Identifiable {
     private var connectionDeadline: Task<Void, Never>?
     @Published var quitRequired: String?
     @Published var warnings: [String] = []
-    @Published var selectedID: String?
+    @Published var selectedID: String? {
+        // Choosing a computer anywhere (Touch Bar, controller, Switch Host) leaves Recordings.
+        didSet { if selectedID != oldValue { recordingsSelected = false } }
+    }
+    /// The Recordings entry in the library sidebar is selected (instead of a computer).
+    @Published var recordingsSelected = false
     weak var settingsWindow: NSWindow?
     weak var libraryWindow: NSWindow? {
         // The library and the stream swap in place with our own crossfade.

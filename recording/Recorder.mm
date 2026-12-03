@@ -36,6 +36,49 @@ void markForSeekOptimization(NSString* file) {
     [[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.moonlightlg.recordingFinished"
         object:nil userInfo:nil deliverImmediately:YES];
 }
+// The recordings library shows a "Recording…" badge while this is set.
+constexpr const char* InProgressAttribute="com.moonlightlg.recording-in-progress";
+// Host, game and quality labels as JSON, readable without opening the movie.
+constexpr const char* InfoAttribute="com.moonlightlg.info";
+void setInProgress(NSString* file,bool value) {
+    if(!file) return;
+    if(value) {const char flag='1';setxattr(file.fileSystemRepresentation,InProgressAttribute,&flag,1,0,0);}
+    else removexattr(file.fileSystemRepresentation,InProgressAttribute,0);
+}
+// Labels written into each movie (QuickTime metadata) and beside it (xattr).
+struct Labels {
+    NSString* host=nil; NSString* game=nil; NSString* quality=nil; bool hdr=false;
+    NSArray<AVMetadataItem*>* metadata(NSString* kind,NSDate* started) const {
+        NSMutableArray<AVMetadataItem*>* items=[NSMutableArray array];
+        auto add=[&](NSString* key,id value) {
+            if(!value) return;
+            AVMutableMetadataItem* item=[AVMutableMetadataItem metadataItem];
+            item.keySpace=AVMetadataKeySpaceQuickTimeMetadata;item.key=key;item.value=value;
+            [items addObject:item];
+        };
+        NSString* title=game.length ? (host.length ? [NSString stringWithFormat:@"%@ — %@",game,host] : game) : nil;
+        add(AVMetadataQuickTimeMetadataKeyTitle,title);
+        add(AVMetadataQuickTimeMetadataKeySoftware,@"MoonlightLG");
+        NSISO8601DateFormatter* iso=[NSISO8601DateFormatter new];
+        add(AVMetadataQuickTimeMetadataKeyCreationDate,[iso stringFromDate:started]);
+        add(@"com.moonlightlg.host",host.length ? host : nil);
+        add(@"com.moonlightlg.game",game.length ? game : nil);
+        add(@"com.moonlightlg.kind",kind);
+        add(@"com.moonlightlg.quality",quality);
+        add(@"com.moonlightlg.hdr",hdr ? @"1" : @"0");
+        return items;
+    }
+    void tag(NSString* file,NSString* kind,NSDate* started) const {
+        if(!file) return;
+        NSMutableDictionary* info=[NSMutableDictionary dictionary];
+        if(host.length) info[@"host"]=host;
+        if(game.length) info[@"game"]=game;
+        info[@"kind"]=kind; info[@"quality"]=quality ?: @"Original"; info[@"hdr"]=@(hdr);
+        info[@"started"]=@(started.timeIntervalSince1970);
+        NSData* json=[NSJSONSerialization dataWithJSONObject:info options:0 error:nil];
+        if(json) setxattr(file.fileSystemRepresentation,InfoAttribute,json.bytes,json.length,0,0);
+    }
+};
 constexpr size_t MaxIngress=MLG_RECORDER_MAX_FRAME_BYTES, MaxPackets=256;
 
 uint64_t steadyMilliseconds() {
@@ -115,11 +158,12 @@ struct Movie {
     int64_t start=0;
     bool ready=false;
     ~Movie() { if(writer.status==AVAssetWriterStatusWriting) [writer cancelWriting]; }
-    bool open(NSString* file, SamplePtr first, unsigned rate, unsigned channels, std::string& error) {
+    bool open(NSString* file, SamplePtr first, unsigned rate, unsigned channels, std::string& error, NSArray<AVMetadataItem*>* metadata=nil) {
         path=file; start=first->pts;
         NSError* e=nil;
         writer=[[AVAssetWriter alloc] initWithURL:[NSURL fileURLWithPath:file] fileType:AVFileTypeQuickTimeMovie error:&e];
         if (!writer) { error=e.localizedDescription.UTF8String ?: "Cannot create recording"; return false; }
+        if(metadata.count) writer.metadata=metadata;
         writer.movieFragmentInterval=CMTimeMake(10,1);
         writer.initialMovieFragmentInterval=CMTimeMake(1,1);
         CMSampleBufferRef initial=first->read();
@@ -138,7 +182,9 @@ struct Movie {
             [writer addInput:audio];
         }
         if (![writer startWriting]) { error=writer.error.localizedDescription.UTF8String ?: "Cannot start recording"; return false; }
-        [writer startSessionAtSourceTime:CMTimeMake(start,90000)]; ready=true; return true;
+        [writer startSessionAtSourceTime:CMTimeMake(start,90000)]; ready=true;
+        setInProgress(path,true);
+        return true;
     }
     bool append(SamplePtr sample, bool realtime, std::string& error, std::atomic<uint64_t>* writerWait=nullptr) {
         if (sample->pts<start) return true;
@@ -177,6 +223,7 @@ struct Movie {
         [video markAsFinished]; if(audio) [audio markAsFinished];
         AVAssetWriter* keep=writer; NSString* file=path;
         [writer finishWritingWithCompletionHandler:^{
+            setInProgress(file,false);
             if (keep.status==AVAssetWriterStatusCompleted) done(true,file);
             else done(false,keep.error.localizedDescription ?: @"Recording could not be finalized; partial movie retained");
         }];
@@ -186,6 +233,8 @@ struct Movie {
 struct Recorder {
     MLGRecorderConfig cfg{};
     NSString* directory=nil;
+    Labels labels;
+    NSMutableSet<NSString*>* usedNames=[NSMutableSet set];
     std::mutex statusMutex;
     dispatch_semaphore_t wake=dispatch_semaphore_create(0);
     mlg::BoundedQueue<std::unique_ptr<Input>,MaxPackets> queue;
@@ -224,6 +273,12 @@ struct Recorder {
     int64_t lastEncoded=-1;
     Recorder(const MLGRecorderConfig& c):cfg(c) {
         directory=[[NSString alloc] initWithUTF8String:c.directory ?: ""];
+        // Labels are borrowed for the create call only: copy them now.
+        labels.host=c.host_name ? [[NSString alloc] initWithUTF8String:c.host_name] : nil;
+        labels.game=c.game_name ? [[NSString alloc] initWithUTF8String:c.game_name] : nil;
+        labels.quality=c.mode==1 ? @"Custom" : @"Original";
+        labels.hdr=c.hdr!=0;
+        cfg.host_name=cfg.game_name=nullptr; cfg.directory=nullptr;
         exportQueue=dispatch_queue_create("MoonlightLG.recorder.exports",DISPATCH_QUEUE_SERIAL);
         exports=dispatch_group_create();
         current.size=sizeof(current);
@@ -339,9 +394,37 @@ struct Recorder {
         if(!queue.pop(input)) return false;
         queuedBytes.fetch_sub(input->cost,std::memory_order_relaxed);return true;
     }
+    static NSString* safe(NSString* name) {
+        // File names cannot contain "/" and Finder shows ":" as "/".
+        NSCharacterSet* bad=[NSCharacterSet characterSetWithCharactersInString:@"/:\\\n\r\t"];
+        NSString* clean=[[name componentsSeparatedByCharactersInSet:bad] componentsJoinedByString:@" "];
+        clean=[clean stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if(clean.length>60) clean=[clean substringToIndex:60];
+        return clean;
+    }
+    // "Host — Game — 2026-12-03 09.15.mov", "… — Replay 2026-12-03 09.15.mov".
     NSString* filename(NSString* kind) {
         NSError* e=nil;
         if(![[NSFileManager defaultManager] createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:&e]) return nil;
+        NSDateFormatter* format=[NSDateFormatter new];
+        format.locale=[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        format.dateFormat=@"yyyy-MM-dd HH.mm";
+        NSMutableArray<NSString*>* parts=[NSMutableArray array];
+        NSString* host=safe(labels.host ?: @""), *game=safe(labels.game ?: @"");
+        if(host.length) [parts addObject:host];
+        if(game.length) [parts addObject:game];
+        if(!parts.count) [parts addObject:@"MoonlightLG"];
+        NSString* stamp=[format stringFromDate:[NSDate date]];
+        [parts addObject:[kind isEqualToString:@"Replay"] ? [@"Replay " stringByAppendingString:stamp] : stamp];
+        NSString* base=[parts componentsJoinedByString:@" — "];
+        NSFileManager* files=[NSFileManager defaultManager];
+        for(unsigned n=1;n<1000;n++) {
+            NSString* name=n==1 ? [base stringByAppendingString:@".mov"] : [NSString stringWithFormat:@"%@ (%u).mov",base,n];
+            NSString* file=[directory stringByAppendingPathComponent:name];
+            if([usedNames containsObject:name] || [files fileExistsAtPath:file]) continue;
+            [usedNames addObject:name];
+            return file;
+        }
         return [directory stringByAppendingPathComponent:[NSString stringWithFormat:@"MoonlightLG-%@-%@.mov",kind,NSUUID.UUID.UUIDString]];
     }
     void finishMovie() {
@@ -369,7 +452,9 @@ struct Recorder {
         dispatch_group_async(exports,exportQueue,^{
             @autoreleasepool {
                 auto output=std::make_shared<Movie>(); std::string error;
-                bool ok=output->open(file,snapshot.front(),cfg.audio_rate,cfg.audio_channels,error);
+                NSDate* started=[NSDate dateWithTimeIntervalSinceNow:-double(snapshot.back()->pts-snapshot.front()->pts)/90000];
+                bool ok=output->open(file,snapshot.front(),cfg.audio_rate,cfg.audio_channels,error,labels.metadata(@"Replay",started));
+                if(ok) labels.tag(file,@"Replay",started);
                 for(auto sample:snapshot) if(ok) ok=output->append(sample,false,error);
                 if(ok) {
                     dispatch_group_enter(exports);
@@ -395,7 +480,9 @@ struct Recorder {
                 if(!sample->key) return;
                 NSString* file=filename(@"Recording"); std::string error;
                 movie=std::make_shared<Movie>();
-                if(!file || !movie->open(file,sample,cfg.audio_rate,cfg.audio_channels,error)) { fail(file ? error.c_str() : "Cannot create recording folder"); return; }
+                NSDate* started=[NSDate date];
+                if(!file || !movie->open(file,sample,cfg.audio_rate,cfg.audio_channels,error,labels.metadata(@"Recording",started))) { fail(file ? error.c_str() : "Cannot create recording folder"); return; }
+                labels.tag(file,@"Recording",started);
             }
         } else if(waitKey && !movie) return;
         if(movie) {

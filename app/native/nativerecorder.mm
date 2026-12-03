@@ -10,6 +10,7 @@
 #include <atomic>
 #include <shared_mutex>
 #include <mutex>
+#include <string>
 extern "C" {
 #include <libavutil/frame.h>
 #include <libavutil/pixfmt.h>
@@ -25,6 +26,7 @@ SDL_TimerID timer=0, commandPoll=0;
 std::atomic<bool> stopped{true};
 mlg::KeyframeRecovery keyframeRecovery;
 mlg::RecordingKeyframes recordingKeyframes;
+std::string hostLabel, gameLabel; // file names and movie labels
 Uint32 tick(Uint32 interval,void*) { nativeOverlayPerformAction(218);return interval; }
 Uint32 pollCommand(Uint32,void*) {nativeOverlayPerformAction(218);return 0;}
 void poll() {
@@ -55,6 +57,10 @@ void nativeRecorderVideoConfig(int format,int width,int height,int fps) {
     // AV1/4:4:4 are explicitly gated; never silently transcode source-copy mode.
     config.codec=(format==VIDEO_FORMAT_H264)?1:((format==VIDEO_FORMAT_H265||format==VIDEO_FORMAT_H265_MAIN10)?2:0);
     config.width=width;config.height=height;config.fps=fps;
+    config.hdr=format==VIDEO_FORMAT_H265_MAIN10;
+}
+void nativeRecorderSetLabels(const char* host,const char* game) {
+    hostLabel=host ? host : ""; gameLabel=game ? game : "";
 }
 void nativeRecorderAudioConfig(const OPUS_MULTISTREAM_CONFIGURATION* audio) {
     config.audio_rate=audio->sampleRate;config.audio_channels=audio->channelCount;
@@ -88,6 +94,8 @@ void nativeRecorderStart() {
     NSString* directory=[prefs stringForKey:@"directory"];
     if(!directory.length) directory=[NSSearchPathForDirectoriesInDomains(NSMoviesDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"MoonlightLG"];
     config.directory=directory.fileSystemRepresentation;
+    config.host_name=hostLabel.empty() ? nullptr : hostLabel.c_str();
+    config.game_name=gameLabel.empty() ? nullptr : gameLabel.c_str();
     {std::unique_lock<std::shared_mutex> lock(lifetime);instance=api->create(&config);}
     if(!instance) {nativeTitlebarSetRecording(false,false,false,false,false,true,0,"Recording plugin could not start; streaming continues");return;}
     keyframeRecovery.reset();recordingKeyframes.reset();stopped.store(false);poll();timer=SDL_AddTimer(1000,tick,nullptr);

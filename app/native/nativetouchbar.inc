@@ -7,10 +7,10 @@
 #import <QuartzCore/QuartzCore.h>
 
 static NSColor* touchAccent() {
-    return crimsonEnabled() ? [NSColor colorWithSRGBRed:.95 green:.19 blue:.32 alpha:1] : NSColor.controlAccentColor;
+    return nativeThemeAccentFor(crimsonEnabled());
 }
 static NSColor* touchSurface() {
-    return crimsonEnabled() ? [NSColor colorWithSRGBRed:.12 green:.035 blue:.055 alpha:1] : [NSColor colorWithWhite:.13 alpha:1];
+    return crimsonEnabled() ? nativeThemeControl() : [NSColor colorWithWhite:.13 alpha:1];
 }
 static NSImage* touchSymbol(NSString* name) {
     NSImage* image=[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];

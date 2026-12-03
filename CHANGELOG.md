@@ -1,5 +1,16 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.0.0U — Recordings library
+
+- 🎬 **Recordings** in the library sidebar, in the same window. Clips are grouped by **host, then game** (or by game or date), with thumbnails, length, size and date, a grid or list view, search and sorting. Badges show **Recording…**, **Making seekable…** with progress, **Replay** and **HDR**. The folder is watched, so new, renamed and deleted files appear on their own. A dot marks new clips saved since you last looked.
+- ▶️ Built-in playback with Apple's player (scrubbing previews, speed, Picture in Picture, full screen, HDR), swapping in place with the same crossfade as streams. Command–[ goes back; Shift–Left/Right Arrow move between clips. Playback resumes where you left off.
+- ✂️ **Trim** without re-encoding (instant, same quality), saved as a new copy or replacing the original. **Rename**, **Show in Finder**, **Share**, and **Move to Trash** with Undo, one clip or several at once with the space freed.
+- 🏷️ New recordings are named `Host — Game — 2026-12-03 09.15.mov` and carry their host, game, date, quality and HDR inside the movie (QuickTime metadata), kept through the seekable re-save and trimming. Older files are listed under Unknown Host / Unknown Game.
+- ⚙️ Settings now use a sidebar, with **search** across all settings, **Restore Defaults** for Appearance, Shortcuts, Recording and Library & Player, and **Export/Import** of all settings to a file. New **Library & Player** pane: grouping, sort, layout, open clips in the library or a separate window, autoplay, resume, end-of-clip action, trim save mode and delete confirmation.
+- 🎨 One shared theme: the library, settings, connection screen, recordings, stream overlays, hardware monitor and Touch Bar read the same colors and corner sizes. With Crimson Glass off, the connection screen's button and the online dot follow your Mac's accent color; the hardware monitor's surface now matches the other stream panels.
+- ⚡ Nothing in the library runs during a stream except listing the folder: no thumbnails, no movie reads. Thumbnails are cached and cleaned up after 30 days unused.
+- Internal build 74.
+
 ## 🌙 1.3.13.0U — Resume a hidden stream
 
 - ▶️ When the stream window is closed but the stream is still running, the library no longer greys everything out: the game being streamed stays clickable and brings the stream back, and a **Resume Stream** button appears in the status bar. Other games stay unavailable until that stream ends.
