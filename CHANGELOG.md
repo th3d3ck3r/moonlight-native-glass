@@ -1,5 +1,13 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.0.1U — Consistent sidebars
+
+- 🎨 Settings now uses the same split view as the library: the same sidebar background, gray symbols, row spacing and Crimson selection, instead of a gray panel with blue icons and a gray highlight.
+- 🔍 The settings search field uses the theme's focus color instead of the system blue ring.
+- 🎬 The Recordings sidebar entry matches the computer rows: two lines (clip count and size, or "New clips") and the same status dot.
+- One shared sidebar row and selection style for the library and Settings.
+- Internal build 75.
+
 ## 🌙 1.4.0.0U — Recordings library
 
 - 🎬 **Recordings** in the library sidebar, in the same window. Clips are grouped by **host, then game** (or by game or date), with thumbnails, length, size and date, a grid or list view, search and sorting. Badges show **Recording…**, **Making seekable…** with progress, **Replay** and **HDR**. The folder is watched, so new, renamed and deleted files appear on their own. A dot marks new clips saved since you last looked.

@@ -84,22 +84,14 @@ struct LibraryView: View {
                     ComputerRow(computer: computer)
                         // Paint inside the native selection without replacing
                         // List's selection binding, focus or keyboard handling.
-                        .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(store.selectedID == computer.id && !store.recordingsSelected
-                            ? NativeCrimsonTheme.selectionColor(crimson, active: activeState != .inactive)
-                            : Color.clear, in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusSmall))
-                        .padding(.horizontal, -8).padding(.vertical, -2)
+                        .sidebarSelection(store.selectedID == computer.id && !store.recordingsSelected)
                         .tag(computer.id)
                         .contextMenu { computerActions(computer) }
                 }
             }
             Section("Library") {
                 RecordingsSidebarRow(library: RecordingLibrary.shared)
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(store.recordingsSelected
-                        ? NativeCrimsonTheme.selectionColor(crimson, active: activeState != .inactive)
-                        : Color.clear, in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusSmall))
-                    .padding(.horizontal, -8).padding(.vertical, -2)
+                    .sidebarSelection(store.recordingsSelected)
                     .tag(Self.recordingsTag)
             }
         }
@@ -407,15 +399,8 @@ struct ComputerRow: View {
     let computer: Computer
     @Environment(\.crimsonGlassEnabled) private var crimson
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "desktopcomputer").foregroundStyle(.secondary).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(computer.name).lineLimit(1)
-                Text(computer.status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            Circle().fill(computer.online ? NativeCrimsonTheme.onlineColor(crimson) : Color.secondary).frame(width: 6, height: 6).accessibilityHidden(true)
-        }.padding(.vertical, 4).accessibilityElement(children: .combine)
+        NativeSidebarRow(symbol: "desktopcomputer", title: computer.name, subtitle: computer.status,
+                         dot: computer.online ? NativeCrimsonTheme.onlineColor(crimson) : Color.secondary)
     }
 }
 

@@ -7,19 +7,17 @@ import SwiftUI
 struct RecordingsSidebarRow: View {
     @ObservedObject var library: RecordingLibrary
     @Environment(\.crimsonGlassEnabled) private var crimson
+    private var subtitle: String {
+        if library.hasNew { return "New clips" }
+        guard library.scanned else { return "Loading…" }
+        let count = library.items.count
+        if count == 0 { return "No clips yet" }
+        let size = library.items.reduce(Int64(0)) { $0 + $1.size }.fileSizeText
+        return count == 1 ? "1 clip · \(size)" : "\(count) clips · \(size)"
+    }
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "play.rectangle.on.rectangle").foregroundStyle(.secondary).accessibilityHidden(true)
-            Text("Recordings").lineLimit(1)
-            Spacer(minLength: 4)
-            if library.hasNew {
-                Circle().fill(NativeCrimsonTheme.tint(crimson)).frame(width: 7, height: 7)
-                    .accessibilityLabel("New recordings")
-            } else if library.scanned && !library.items.isEmpty {
-                Text("\(library.items.count)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            }
-        }
-        .padding(.vertical, 4)
+        NativeSidebarRow(symbol: "play.rectangle.on.rectangle", title: "Recordings", subtitle: subtitle,
+                         dot: library.hasNew ? NativeCrimsonTheme.tint(crimson) : nil)
         .accessibilityIdentifier("sidebar-recordings")
         .onAppear { library.activate() }
     }

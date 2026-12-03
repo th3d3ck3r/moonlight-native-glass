@@ -62,16 +62,20 @@ struct NativeSettingsView: View {
     @State private var nativeSize: VideoResolution?
     @State private var choseNative = false
     var body: some View {
-        VStack(spacing: 0) {
-            if store.preview { Label("Design preview · Sample settings", systemImage: "photo").font(.caption).foregroundStyle(.secondary).padding(.top, 10) }
-            HStack(spacing: 0) {
-                sidebar.frame(width: 210)
-                Divider()
+        // The same split view, sidebar material and row style as the library window.
+        NavigationSplitView(columnVisibility: .constant(.all)) {
+            sidebar
+                .navigationSplitViewColumnWidth(220)
+                .toolbar(removing: .sidebarToggle)
+        } detail: {
+            VStack(spacing: 0) {
+                if store.preview { Label("Design preview · Sample settings", systemImage: "photo").font(.caption).foregroundStyle(.secondary).padding(.top, 10) }
                 paneContent.frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider()
+                Text(transferMessage ?? (store.streamActive ? "Stream settings are locked while streaming. Overlay controls remain available." : "Changes save automatically. App updates are manual."))
+                    .font(.caption).foregroundStyle(.secondary).padding(12)
             }
-            Divider()
-            Text(transferMessage ?? (store.streamActive ? "Stream settings are locked while streaming. Overlay controls remain available." : "Changes save automatically. App updates are manual."))
-                .font(.caption).foregroundStyle(.secondary).padding(12)
+            .background(NativeCrimsonTheme.surfaceColor(crimson))
         }
         .crimsonGlassTheme()
         .background(NativeTouchBarAccessory(commands: [
@@ -123,13 +127,15 @@ struct NativeSettingsView: View {
 
     private var sidebar: some View {
         VStack(spacing: 0) {
-            TextField("Search Settings", text: $query)
-                .textFieldStyle(.roundedBorder).padding(10)
+            NativeSearchField(prompt: "Search Settings", text: $query)
+                .padding(.horizontal, 10).padding(.vertical, 8)
                 .accessibilityIdentifier("settings-search")
             if query.isEmpty {
                 List(selection: paneSelection) {
                     ForEach(SettingsPane.allCases) { item in
-                        Label(item.rawValue, systemImage: item.symbol).tag(item)
+                        NativeSidebarRow(symbol: item.symbol, title: item.rawValue)
+                            .sidebarSelection(pane == item)
+                            .tag(item)
                             .accessibilityIdentifier("settings-pane-" + item.rawValue.lowercased())
                     }
                 }.listStyle(.sidebar)
@@ -152,10 +158,8 @@ struct NativeSettingsView: View {
             List {
                 ForEach(found, id: \.self) { match in
                     Button { pane = match.pane; query = "" } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(match.title).lineLimit(2)
-                            Label(match.pane.rawValue, systemImage: match.pane.symbol).font(.caption).foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        NativeSidebarRow(symbol: match.pane.symbol, title: match.title, subtitle: match.pane.rawValue)
+                            .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
             }.listStyle(.sidebar)

@@ -98,3 +98,68 @@ private struct CrimsonThemeModifier: ViewModifier {
 extension View {
     func crimsonGlassTheme() -> some View { modifier(CrimsonThemeModifier()) }
 }
+
+// MARK: Shared sidebar look (library and Settings)
+
+/// Paints the Crimson Glass selection inside List's native selection, so
+/// the library and Settings sidebars select rows the same way.
+private struct SidebarSelectionModifier: ViewModifier {
+    let selected: Bool
+    @Environment(\.crimsonGlassEnabled) private var crimson
+    @Environment(\.controlActiveState) private var activeState
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(selected ? NativeCrimsonTheme.selectionColor(crimson, active: activeState != .inactive) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusSmall))
+            .padding(.horizontal, -8).padding(.vertical, -2)
+    }
+}
+
+extension View {
+    func sidebarSelection(_ selected: Bool) -> some View { modifier(SidebarSelectionModifier(selected: selected)) }
+}
+
+/// One sidebar row: a gray symbol, a title, an optional subtitle and an optional status dot.
+struct NativeSidebarRow: View {
+    let symbol: String
+    let title: String
+    var subtitle: String? = nil
+    var dot: Color? = nil
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 20).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).lineLimit(1)
+                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 4)
+            if let dot { Circle().fill(dot).frame(width: 6, height: 6).accessibilityHidden(true) }
+        }
+        .padding(.vertical, subtitle == nil ? 3 : 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The search field used in sidebars: themed focus ring instead of the system blue one.
+struct NativeSearchField: View {
+    let prompt: String
+    @Binding var text: String
+    @FocusState private var focused: Bool
+    @Environment(\.crimsonGlassEnabled) private var crimson
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField(prompt, text: $text).textFieldStyle(.plain).focused($focused)
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(NativeCrimsonTheme.cardColor(crimson), in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusSmall))
+        .overlay(RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusSmall)
+            .strokeBorder(focused ? NativeCrimsonTheme.tint(crimson) : NativeCrimsonTheme.borderColor(crimson), lineWidth: focused ? 1.5 : 0.5))
+        .focusEffectDisabled()
+    }
+}
