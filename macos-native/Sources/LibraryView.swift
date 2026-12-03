@@ -138,16 +138,7 @@ struct LibraryView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .nativeAddComputer)) { _ in if controlsEnabled { addPresented = true } }
-        .onAppear {
-            configureController()
-            guard store.preview, !previewConfigured else { return }
-            previewConfigured = true
-            guard let screen = nativeArgument("--preview-screen") else { return }
-            if screen.hasPrefix("settings-") { openSettings() }
-            else if screen == "add" { addPresented = true }
-            else if screen == "details" { details = store.selected }
-            else if screen == "pair", let computer = store.selected { store.pairing = PairingRequest(computer: computer, pin: "1234") }
-        }
+        .onAppear { configureController(); configurePreviewScreen() }
         .onDisappear { controller.stop() }
         .onChange(of: interactive) { _, enabled in if enabled { configureController() } else { controller.stop() } }
         .onChange(of: store.streamActive) { _, active in if active { controller.stop() } else { configureController() } }
@@ -290,6 +281,23 @@ struct LibraryView: View {
         switch direction { case .left: delta = -1; case .right: delta = 1; case .up: delta = -columnCount; case .down: delta = columnCount; default: delta = 0 }
         focusedGame = games[min(max(0, index + delta), games.count - 1)].id
     }
+    /// UI-test preview screens. Kept out of `body` so newer Swift compilers
+    /// can type-check the view in reasonable time.
+    private func configurePreviewScreen() {
+        guard store.preview, !previewConfigured else { return }
+        previewConfigured = true
+        guard let screen = nativeArgument("--preview-screen") else { return }
+        if screen.hasPrefix("settings-") {
+            openSettings()
+        } else if screen == "add" {
+            addPresented = true
+        } else if screen == "details" {
+            details = store.selected
+        } else if screen == "pair", let computer = store.selected {
+            store.pairing = PairingRequest(computer: computer, pin: "1234")
+        }
+    }
+
     private func configureController() {
         guard interactive else { controller.stop(); return }
         guard !store.streamActive && store.connectionJourney == nil else { controller.stop(); return }
