@@ -9,7 +9,6 @@ enum NativeCrimsonTheme {
     static let changed = Notification.Name("com.moonlight-stream.NativeGlass.overlaySettingsChanged")
     static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
     static let accent = Color(red: 0.95, green: 0.19, blue: 0.32)
-    static let accentNSColor = NSColor(srgbRed: 0.95, green: 0.19, blue: 0.32, alpha: 1)
     static let ruby = Color(red: 0.57, green: 0.025, blue: 0.15)
     static let highlight = Color(red: 1, green: 0.46, blue: 0.57)
     static let surface = Color(red: 0.045, green: 0.025, blue: 0.035)

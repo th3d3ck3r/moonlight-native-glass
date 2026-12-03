@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.0.3U — Test fix
+
+- 🧪 The Settings number field no longer depends on the theme file, so the "Settings number fields" test builds it on its own again. No change in the app.
+- Internal build 77.
+
 ## 🌙 1.4.0.2U — Frame rate and bitrate presets
 
 - 🎞️ **Frame rate** is a dropdown of presets (30, 60, 90, 120, 144, 240 FPS) that includes your display's refresh rate, marked "(Display)"; rates above it are labeled. A **Custom** checkbox switches to an exact number (10–480).

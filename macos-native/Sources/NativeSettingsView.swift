@@ -621,7 +621,7 @@ struct NativeIntegerPreferenceEditor: NSViewRepresentable {
         func controlTextDidBeginEditing(_ notification: Notification) {
             guard let field = notification.object as? NSTextField, field.focusRingType == .none else { return }
             // Crimson Glass: a crimson ring instead of the system's blue one.
-            field.layer?.borderColor = NativeCrimsonTheme.accentNSColor.cgColor
+            field.layer?.borderColor = NSColor(srgbRed: 0.95, green: 0.19, blue: 0.32, alpha: 1).cgColor // Crimson Glass accent
             field.layer?.borderWidth = 2
         }
     }
@@ -640,7 +640,7 @@ struct NativeIntegerPreferenceEditor: NSViewRepresentable {
         let owner = context.coordinator
         owner.value = value; owner.bounds = bounds; owner.changed = changed
         if field.currentEditor() == nil { field.stringValue = String(value); owner.submitted = value }
-        let crimson = UserDefaults.standard.object(forKey: NativeCrimsonTheme.key) as? Bool ?? true
+        let crimson = UserDefaults.standard.object(forKey: "crimsonGlass") as? Bool ?? true // NativeCrimsonTheme.key; kept literal so the editor builds on its own
         field.focusRingType = crimson ? .none : .default
         field.setAccessibilityLabel(label); field.setAccessibilityIdentifier(identifier)
         field.toolTip = "\(label) · \(bounds.lowerBound)…\(bounds.upperBound). Valid changes save while typing."
