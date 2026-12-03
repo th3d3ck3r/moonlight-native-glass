@@ -1,5 +1,11 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.1.3U — Full-window connection screen
+
+- 🪟 The connection screen no longer leaves an empty title bar: the scene fills the whole window, edge to edge, with the status panel floating over the bottom. The window's normal title bar returns when the stream starts.
+- ✂️ Removed the "MoonlightLG" and "APOLLO RENDEZVOUS" header from the connection screen.
+- Internal build 82.
+
 ## 🌙 1.4.1.2U — Startup seam, actual fix
 
 - 🌌 Fixed the dark vertical slot through the red haze at the start of the startup animation. The haze was cleared around the moon by horizontal distance only, which made a full-height slot while the moon was small; it is now cleared in a circle around the moon. (1.4.1.1U's shader change did not address this.)

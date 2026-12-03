@@ -36,7 +36,7 @@ private final class ConnectionCloseDelegate: NSObject, NSWindowDelegate {
     override func responds(to selector: Selector!) -> Bool { super.responds(to: selector) || (original?.responds(to: selector) ?? false) }
     override func forwardingTarget(for selector: Selector!) -> Any? { original }
 }
-@MainActor private var connectionHost: (window: NSWindow, view: NSView, model: ConnectionHostModel, delegate: ConnectionCloseDelegate, zoomEnabled: Bool, appearance: NSAppearance?, titleVisibility: NSWindow.TitleVisibility)?
+@MainActor private var connectionHost: (window: NSWindow, view: NSView, model: ConnectionHostModel, delegate: ConnectionCloseDelegate, zoomEnabled: Bool, appearance: NSAppearance?, titleVisibility: NSWindow.TitleVisibility, transparent: Bool, fullSize: Bool)?
 /// The connection screen is a clean window: no close, minimize or full-screen
 /// buttons and no title (Cancel, Escape, Command-W and Command-Q still work).
 @MainActor private func setConnectionChromeHidden(_ window: NSWindow, _ hidden: Bool) {
@@ -64,9 +64,17 @@ public func connectionAttach(_ raw: UnsafeMutableRawPointer, _ host: UnsafePoint
     let zoom = window.standardWindowButton(.zoomButton)?.isEnabled ?? true
     window.standardWindowButton(.zoomButton)?.isEnabled = false
     let titleVisibility = window.titleVisibility
+    let transparent = window.titlebarAppearsTransparent
+    let fullSize = window.styleMask.contains(.fullSizeContentView)
+    // Draw the scene under the title bar so no empty bar remains.
+    let frame = window.frame
+    window.styleMask.insert(.fullSizeContentView)
+    window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden
+    window.setFrame(frame, display: false)
+    view.frame = content.bounds
     setConnectionChromeHidden(window, true)
-    connectionHost = (window, view, model, delegate, zoom, appearance, titleVisibility)
+    connectionHost = (window, view, model, delegate, zoom, appearance, titleVisibility, transparent, fullSize)
 }
 @MainActor @_cdecl("MLConnectionUpdate")
 public func connectionUpdate(_ message: UnsafePointer<CChar>, _ phase: Int32) {
@@ -89,6 +97,10 @@ public func connectionDetach() {
     host.window.appearance = host.appearance
     host.window.standardWindowButton(.zoomButton)?.isEnabled = host.zoomEnabled
     host.window.titleVisibility = host.titleVisibility
+    let frame = host.window.frame
+    if !host.fullSize { host.window.styleMask.remove(.fullSizeContentView) }
+    host.window.titlebarAppearsTransparent = host.transparent
+    host.window.setFrame(frame, display: false)
     setConnectionChromeHidden(host.window, false)
     host.view.removeFromSuperview()
     connectionHost = nil

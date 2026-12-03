@@ -28,13 +28,10 @@ struct NativeConnectionView: View {
     /// Seconds for the scene to ease into its connected state.
     private static let connectEase = 1.2
 
+    // The scene fills the whole window (under the hidden title bar); the
+    // status panel floats over its bottom edge.
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("MoonlightLG").font(.headline).tracking(0.8)
-                Spacer()
-                Text("APOLLO RENDEZVOUS").font(.caption).tracking(2).foregroundStyle(.secondary)
-            }.padding(.horizontal, 28).padding(.top, 24)
+        ZStack(alignment: .bottom) {
             TimelineView(.animation(minimumInterval: 1 / 60,
                 paused: reduceMotion || journey.phase == .failed || previewTime != nil)) { timeline in
                 let sceneDate = previewTime != nil ? startedAt : frozenAt ?? timeline.date
@@ -54,6 +51,7 @@ struct NativeConnectionView: View {
                 .accessibilityIdentifier("connection-apollo-scene")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea()
             .accessibilityElement(children: .ignore)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 16) {
@@ -92,7 +90,7 @@ struct NativeConnectionView: View {
             .padding(.horizontal, 24).padding(.bottom, 24)
         }
         .foregroundStyle(.white)
-        .background(NativeCrimsonTheme.stage(crimson))
+        .background(NativeCrimsonTheme.stage(crimson).ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("connection-journey")
         .environment(\.colorScheme, .dark)
