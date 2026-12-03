@@ -1,5 +1,11 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.0.4U — Recording thumbnails
+
+- 🖼️ Fixed missing thumbnails: a clip listed while it was still being finished never got its thumbnail. The library now looks again once the clip is done, and retries the thumbnail when the clip finishes writing.
+- If the usual frame (3 seconds in) can't be read, the first frame is used instead.
+- Internal build 78.
+
 ## 🌙 1.4.0.3U — Test fix
 
 - 🧪 The Settings number field no longer depends on the theme file, so the "Settings number fields" test builds it on its own again. No change in the app.

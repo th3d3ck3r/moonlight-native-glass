@@ -156,6 +156,13 @@ struct RecordingSection: Identifiable {
 
     private func apply(_ found: [Recording]) {
         items = found
+        // Finishing a movie changes no folder entry, so look again until
+        // every clip is done ("Recording…" badge cleared, thumbnail made).
+        if !streaming, found.contains(where: \.recording) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                Task { @MainActor in self?.rescan() }
+            }
+        }
         scanned = true
         let lastSeen = RecordingPreferences.defaults.double(forKey: RecordingPreferences.lastSeen)
         hasNew = found.contains { !$0.recording && $0.date.timeIntervalSince1970 > lastSeen + 1 }
@@ -536,7 +543,15 @@ actor RecordingMediaCache {
         let duration = (try? await asset.load(.duration)).map(CMTimeGetSeconds) ?? 0
         // A few seconds in skips the first black or loading frames.
         let seconds = duration > 8 ? 3.0 : max(0, duration / 3)
-        guard let cgImage = try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image else { return nil }
+        var frame: CGImage?
+        do {
+            frame = try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+        } catch {
+            // Short or unusual clips: fall back to the first frame.
+            NSLog("MoonlightLG: thumbnail at %.1fs failed for %@: %@", seconds, item.url.lastPathComponent, error.localizedDescription)
+            frame = try? await generator.image(at: .zero).image
+        }
+        guard let cgImage = frame else { return nil }
         let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
         memory.setObject(image, forKey: key as NSString)
         let bitmap = NSBitmapImageRep(cgImage: cgImage)

@@ -268,7 +268,8 @@ struct RecordingThumbnail: View {
                 RecordingBadge(text: duration.durationText).padding(8)
             }
         }
-        .task(id: "\(RecordingMediaCache.key(item))|\(streaming)") {
+        // Retry when the clip finishes writing, when a stream ends, or when the file changes.
+        .task(id: "\(RecordingMediaCache.key(item))|\(streaming)|\(item.recording)") {
             // No thumbnails are made while streaming or while a file is still being written.
             guard !streaming, !item.recording else { return }
             image = await RecordingMediaCache.shared.thumbnail(for: item)
