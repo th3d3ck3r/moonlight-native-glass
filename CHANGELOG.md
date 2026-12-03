@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.3.13.0U — Resume a hidden stream
+
+- ▶️ When the stream window is closed but the stream is still running, the library no longer greys everything out: the game being streamed stays clickable and brings the stream back, and a **Resume Stream** button appears in the status bar. Other games stay unavailable until that stream ends.
+- Internal build 73.
+
 ## 🌙 1.3.12.1U — One-window fixes
 
 - 🪟 No black window flash and no glimpse of the desktop when a stream starts: the connection window starts hidden, takes the library's frame, and fades in over the library, which is hidden only once it is covered.

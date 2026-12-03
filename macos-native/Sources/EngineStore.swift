@@ -155,6 +155,8 @@ struct PairingRequest: Identifiable {
     private var librarySwap = 0
     /// The computer the current stream belongs to (for Switch Host).
     @Published private(set) var streamComputerID: String?
+    /// The game the current stream is playing (for Resume in the library).
+    @Published private(set) var streamGameID: Int?
     /// Set when "Window Mode (Next Stream)" was chosen during this stream;
     /// that explicit choice wins over the mode the stream ended in.
     private var windowModeChosenThisStream = false
@@ -415,6 +417,7 @@ struct PairingRequest: Identifiable {
             arguments += [frame.origin.x, frame.origin.y, frame.width, frame.height].map { String(format: "%.1f", $0) }
         }
         streamComputerID = computer.id
+        streamGameID = game.id
         windowModeChosenThisStream = false
         let helper = EngineChannel(executable: executable, arguments: arguments,
                                    mouseDiagnostics: defaults.integer(forKey: Self.mouseDiagnosticsKey),
@@ -536,6 +539,7 @@ struct PairingRequest: Identifiable {
             // Whatever ended the helper, never leave the user with no window.
             if !self.shuttingDown && self.libraryWindow?.isVisible != true { self.revealLibrary() }
             self.streamComputerID = nil
+            self.streamGameID = nil
         }
         stream = helper
         do { try helper.start() } catch {
@@ -637,6 +641,15 @@ struct PairingRequest: Identifiable {
     func switchHost(to id: String) {
         selectedID = id
         if streamWindowExists { menuAction(212) } else { revealLibrary() }
+    }
+
+    /// True while a stream is running but its window is hidden (closed with the
+    /// close button or Close Stream Window): the library can bring it back.
+    var canResumeStream: Bool { streamStarted && streamWindowExists && !menuState.visible }
+
+    /// Whether this library card is the game the current stream is playing.
+    func isStreaming(_ computer: Computer, _ game: Game) -> Bool {
+        streamStarted && streamWindowExists && streamComputerID == computer.id && streamGameID == game.id
     }
 
     func restoreStreamWindow() {

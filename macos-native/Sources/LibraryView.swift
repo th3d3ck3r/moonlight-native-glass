@@ -226,7 +226,8 @@ struct LibraryView: View {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 215), spacing: 20)], spacing: 24) {
                             ForEach(games) { game in
-                                Button { store.startStream(computer, game: game) } label: {
+                                let resumable = store.isStreaming(computer, game)
+                                Button { if resumable { store.restoreStreamWindow() } else { store.startStream(computer, game: game) } } label: {
                                     GameCard(game: game, running: computer.runningApp == game.id)
                                         .padding(4)
                                         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(focusedGame == game.id ? (crimson ? NativeCrimsonTheme.accent : Color.accentColor) : .clear, lineWidth: 2))
@@ -234,9 +235,10 @@ struct LibraryView: View {
                                 .buttonStyle(.plain)
                                 .focused($focusedGame, equals: game.id)
                                 .onMoveCommand { moveGames($0) }
-                                .help("Stream \(game.name)")
+                                .help(resumable ? "Return to the \(game.name) stream" : "Stream \(game.name)")
                                 .onAppear { store.requestArtwork(computer, game: game) }
-                                .disabled(!controlsEnabled || !computer.supported)
+                                // The game being streamed stays clickable: it brings the stream back.
+                                .disabled(!resumable && (!controlsEnabled || !computer.supported))
                                 .contextMenu {
                                     Button("Stream \(game.name)") { store.startStream(computer, game: game) }.disabled(!controlsEnabled)
                                     Button(game.hidden ? "Show Game" : "Hide Game") {
@@ -292,6 +294,11 @@ struct LibraryView: View {
                 Text(store.status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 Spacer()
                 if store.streamActive && !store.streamStarted { Button("Cancel") { store.cancelLaunch() }.controlSize(.small) }
+                if store.canResumeStream {
+                    NativePrimaryButton(title: "Resume Stream", symbol: "play.fill") { store.restoreStreamWindow() }
+                        .accessibilityIdentifier("library-resume-stream")
+                        .help("Bring the stream back (it kept running while hidden)")
+                }
             }.padding(.horizontal, 16).padding(.bottom, 9)
             if store.streamStarted {
                 Text("Hide the stream window with Close Stream Window (see Settings → Shortcuts). End the stream with Disconnect or Start + Select + L1 + R1 on your controller. Disconnect and Exit also quits the host game.")
