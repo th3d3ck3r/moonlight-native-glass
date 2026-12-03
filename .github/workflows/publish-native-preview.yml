@@ -1,4 +1,4 @@
-name: Publish MoonlightLG 1.3.10.3
+name: Publish MoonlightLG 1.3.11.0
 on:
   push:
     branches: [main]
@@ -11,16 +11,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ui:
-    if: contains(github.event.head_commit.message, '[publish stable 1.3.10.3]')
+    if: contains(github.event.head_commit.message, '[publish stable 1.3.11.0]')
     name: MoonlightLG UI window smoke test
     runs-on: macos-26
     timeout-minutes: 22
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd
+          ref: 2570b4206e50a8cf6336681b629bcc6ec22b6ec2
       - name: Verify exact stable source
-        run: test "$(git rev-parse HEAD)" = '81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd'
+        run: test "$(git rev-parse HEAD)" = '2570b4206e50a8cf6336681b629bcc6ec22b6ec2'
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest
@@ -61,7 +61,7 @@ jobs:
 
   prepare:
     needs: ui
-    if: contains(github.event.head_commit.message, '[publish stable 1.3.10.3]')
+    if: contains(github.event.head_commit.message, '[publish stable 1.3.11.0]')
     runs-on: ubuntu-latest
     timeout-minutes: 55
     outputs:
@@ -70,11 +70,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      VALIDATED_SHA: 81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd
-      BUILD_RUN: '42832034198'
-      XCODE_RUN: '42832034270'
-      RELEASE_TAG: moonlightlg-v1.3.10.3
-      VERSION: '1.3.10.3'
+      VALIDATED_SHA: 2570b4206e50a8cf6336681b629bcc6ec22b6ec2
+      BUILD_RUN: '47051433938'
+      XCODE_RUN: '47051434165'
+      RELEASE_TAG: moonlightlg-v1.3.11.0
+      VERSION: '1.3.11.0'
     steps:
       - uses: actions/checkout@v5
       - name: Verify stable metadata and exact validated source
@@ -104,7 +104,7 @@ jobs:
           info = plistlib.load(open('macos-native/Info.plist', 'rb'))
           assert info['MoonlightLGReleaseChannel'] == 'stable', 'U/E builds must not be published as stable'
           assert info['MoonlightLGVersion'] == os.environ['VERSION']
-          assert info['CFBundleVersion'] == '68'
+          assert info['CFBundleVersion'] == '70'
           for path, name in [('/tmp/build-run.json', 'MoonlightLG macOS Validation'), ('/tmp/xcode-run.json', 'MoonlightLG Xcode Project Validation')]:
               run = json.load(open(path))
               assert run['head_sha'] == os.environ['VALIDATED_SHA']
@@ -115,7 +115,7 @@ jobs:
               else:
                   assert run['conclusion'] in ('success', 'failure', 'cancelled')
           jobs = {job['name']: job for job in json.load(open('/tmp/build-jobs.json'))['jobs']}
-          required = {'build (arm64)', 'build (x86_64)', 'build (universal)', 'Touch Bar layout, controls and ownership'}
+          required = {'build (arm64)', 'Touch Bar layout, controls and ownership'}
           assert set(jobs) == required | {'MoonlightLG UI window smoke test'}, list(jobs)
           assert all(jobs[name]['conclusion'] == 'success' for name in required), list(jobs)
           original_ui = jobs['MoonlightLG UI window smoke test']
@@ -127,7 +127,7 @@ jobs:
           git diff --name-only "$VALIDATED_SHA" "$GITHUB_SHA" > /tmp/release-changes.txt
           python3 - <<'PY'
           paths = open('/tmp/release-changes.txt').read().splitlines()
-          assert paths == ['.github/workflows/publish-native-preview.yml', 'docs/RELEASE_1.3.10.3.md'], paths
+          assert paths == ['.github/workflows/publish-native-preview.yml', 'docs/RELEASE_1.3.11.0.md'], paths
           PY
           test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then echo 'Release already exists; refusing to replace it.' >&2; exit 1; fi
@@ -207,7 +207,7 @@ jobs:
               assert any(name.startswith(prefix + path) for name in files), 'Missing bundled submodule source: ' + path
           with zipfile.ZipFile(root / f"MoonlightLG-{os.environ['VERSION']}-arm64.zip") as package:
               info = plistlib.loads(package.read('MoonlightLG.app/Contents/Info.plist'))
-              assert (info['MoonlightLGVersion'], info['MoonlightLGReleaseChannel'], info['CFBundleVersion']) == (os.environ['VERSION'], 'stable', '68')
+              assert (info['MoonlightLGVersion'], info['MoonlightLGReleaseChannel'], info['CFBundleVersion']) == (os.environ['VERSION'], 'stable', '70')
               count = 0
               for name in package.namelist():
                   if package.getinfo(name).file_size < 8: continue
@@ -238,11 +238,11 @@ jobs:
           PY
           cat release-assets/SHA256SUMS.txt
       - name: Stage verified release notes
-        run: cp docs/RELEASE_1.3.10.3.md release-assets/RELEASE_NOTES.md
+        run: cp docs/RELEASE_1.3.11.0.md release-assets/RELEASE_NOTES.md
       - uses: actions/upload-artifact@v6
         id: bundle
         with:
-          name: MoonlightLG-1.3.10.3-Release-Ready
+          name: MoonlightLG-1.3.11.0-Release-Ready
           path: release-assets/*
           if-no-files-found: error
           retention-days: 90
@@ -257,8 +257,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      VALIDATED_SHA: 81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd
-      RELEASE_TAG: moonlightlg-v1.3.10.3
+      VALIDATED_SHA: 2570b4206e50a8cf6336681b629bcc6ec22b6ec2
+      RELEASE_TAG: moonlightlg-v1.3.11.0
       PREP_ARTIFACT: ${{ needs.prepare.outputs.artifact-id }}
       PREP_DIGEST: ${{ needs.prepare.outputs.artifact-digest }}
     steps:
@@ -269,15 +269,15 @@ jobs:
           test "$(gh api "$artifact" --jq .digest)" = "sha256:${PREP_DIGEST#sha256:}"
           test "$(gh api "$artifact" --jq .workflow_run.id)" = "$GITHUB_RUN_ID"
           test "$(gh api "$artifact" --jq .expired)" = false
-          gh run download "$GITHUB_RUN_ID" --name MoonlightLG-1.3.10.3-Release-Ready --dir release-assets
+          gh run download "$GITHUB_RUN_ID" --name MoonlightLG-1.3.11.0-Release-Ready --dir release-assets
           (cd release-assets && sha256sum --check SHA256SUMS.txt)
       - name: Create a draft and verify its uploaded assets
         run: |
           test "$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id")" = ''
           test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_TAG" --jq ".[] | select(.ref == \"refs/tags/$RELEASE_TAG\") | .ref")" = ''
           assets=(
-            release-assets/MoonlightLG-1.3.10.3-arm64.zip
-            release-assets/MoonlightLG-1.3.10.3-source.tar.gz
+            release-assets/MoonlightLG-1.3.11.0-arm64.zip
+            release-assets/MoonlightLG-1.3.11.0-source.tar.gz
             release-assets/SHA256SUMS.txt
             release-assets/LICENSE.txt
             release-assets/THIRD_PARTY_NOTICES.txt
@@ -291,7 +291,7 @@ jobs:
           )
           sha256sum "${assets[@]}" > /tmp/release-assets.sha256
           gh release create "$RELEASE_TAG" --target "$VALIDATED_SHA" --draft \
-            --title '🌙 MoonlightLG 1.3.10.3 · Crimson Glass' \
+            --title '🌙 MoonlightLG 1.3.11.0 · Crimson Glass' \
             --notes-file release-assets/RELEASE_NOTES.md "${assets[@]}"
           release_id="$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id")"
           [[ "$release_id" =~ ^[0-9]+$ ]]
