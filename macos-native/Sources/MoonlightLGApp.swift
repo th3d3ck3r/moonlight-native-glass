@@ -84,14 +84,14 @@ final class NativeAppDelegate: NSObject, NSApplicationDelegate {
                             boot.watchWindow(window)
                         }.frame(width: 0, height: 0))
                 } else {
-                    LibraryView(store: store, sizesPreviewWindow: boot.startedAt == nil)
-                        .transition(.opacity)
+                    NativeFadeIn {
+                        LibraryView(store: store, sizesPreviewWindow: boot.startedAt == nil)
+                    }
                 }
             }
             .containerBackground(boot.blocksLibrary ? NativeBootView.background : Color(nsColor: .windowBackgroundColor), for: .window)
             .crimsonGlassTheme()
             .frame(minWidth: 680, minHeight: 460)
-            .animation(.easeInOut(duration: 0.4), value: boot.phase)
             .background(NativeStatusActions(store: store, delegate: delegate))
             .onAppear { delegate.store = store; delegate.boot = boot; store.start() }
         }
@@ -239,3 +239,17 @@ func nativeArgument(_ name: String) -> String? {
     return nil
 }
 
+
+/// Shows its content only after the first layout pass, then fades it in, so a
+/// split view's sidebar never animates into place (the dark strip after startup).
+struct NativeFadeIn<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var shown = false
+    var body: some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .onAppear {
+                DispatchQueue.main.async { withAnimation(NativeCrimsonTheme.motion(0.4)) { shown = true } }
+            }
+    }
+}

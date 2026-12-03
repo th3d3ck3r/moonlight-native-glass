@@ -36,7 +36,14 @@ private final class ConnectionCloseDelegate: NSObject, NSWindowDelegate {
     override func responds(to selector: Selector!) -> Bool { super.responds(to: selector) || (original?.responds(to: selector) ?? false) }
     override func forwardingTarget(for selector: Selector!) -> Any? { original }
 }
-@MainActor private var connectionHost: (window: NSWindow, view: NSView, model: ConnectionHostModel, delegate: ConnectionCloseDelegate, zoomEnabled: Bool, appearance: NSAppearance?)?
+@MainActor private var connectionHost: (window: NSWindow, view: NSView, model: ConnectionHostModel, delegate: ConnectionCloseDelegate, zoomEnabled: Bool, appearance: NSAppearance?, titleVisibility: NSWindow.TitleVisibility)?
+/// The connection screen is a clean window: no close, minimize or full-screen
+/// buttons and no title (Cancel, Escape, Command-W and Command-Q still work).
+@MainActor private func setConnectionChromeHidden(_ window: NSWindow, _ hidden: Bool) {
+    for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+        window.standardWindowButton(kind)?.isHidden = hidden
+    }
+}
 
 @MainActor @_cdecl("MLConnectionAttach")
 public func connectionAttach(_ raw: UnsafeMutableRawPointer, _ host: UnsafePointer<CChar>, _ game: UnsafePointer<CChar>, _ action: @escaping @convention(c) (Int32) -> Void) {
@@ -56,7 +63,10 @@ public func connectionAttach(_ raw: UnsafeMutableRawPointer, _ host: UnsafePoint
     }
     let zoom = window.standardWindowButton(.zoomButton)?.isEnabled ?? true
     window.standardWindowButton(.zoomButton)?.isEnabled = false
-    connectionHost = (window, view, model, delegate, zoom, appearance)
+    let titleVisibility = window.titleVisibility
+    window.titleVisibility = .hidden
+    setConnectionChromeHidden(window, true)
+    connectionHost = (window, view, model, delegate, zoom, appearance, titleVisibility)
 }
 @MainActor @_cdecl("MLConnectionUpdate")
 public func connectionUpdate(_ message: UnsafePointer<CChar>, _ phase: Int32) {
@@ -78,6 +88,8 @@ public func connectionDetach() {
     if host.window.delegate === host.delegate { host.window.delegate = host.delegate.original }
     host.window.appearance = host.appearance
     host.window.standardWindowButton(.zoomButton)?.isEnabled = host.zoomEnabled
+    host.window.titleVisibility = host.titleVisibility
+    setConnectionChromeHidden(host.window, false)
     host.view.removeFromSuperview()
     connectionHost = nil
 }

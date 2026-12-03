@@ -1,5 +1,13 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.1.1U — Clean startup and connection windows
+
+- 🌌 Fixed the dark vertical seam through the smoke at the start of the startup animation (a divide-by-zero in the shader while the moon's size was still 0).
+- 🪟 Fixed the dark sidebar strip and sliding game cards when the library appears after startup: the library now lays out first, then fades in.
+- 🧼 The close, minimize and full-screen buttons (and the window title) are hidden during the startup animation and on the connection screen, and return with the library and when the stream starts. Cancel, Escape, ⌘W and ⌘Q still work.
+- The startup/connection shader changed, so building without Xcode's Metal compiler needs the prebuilt copies refreshed (builds with Xcode's command-line tools compile it from source).
+- Internal build 80.
+
 ## 🌙 1.4.1.0U — Customization
 
 **Appearance** (Settings → Appearance)

@@ -18,7 +18,10 @@ constant float3 C = float3(0.95, 0.19, 0.31);   // crimson
 constant float3 R = float3(0.57, 0.02, 0.23);   // ruby
 
 inline float ss(float a, float b, float x) {
-    float t = clamp((x - a) / (b - a), 0.0, 1.0);
+    // A zero-width edge is a plain step. Early in the startup the moon's
+    // radius is 0, and dividing by 0 here drew a dark seam down the centre.
+    float d = b - a;
+    float t = abs(d) < 1e-6 ? step(a, x) : clamp((x - a) / d, 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
 }
 inline float h21(float2 p) {

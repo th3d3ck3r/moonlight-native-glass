@@ -16,6 +16,7 @@ import SwiftUI
     private var motionNotification: NSObjectProtocol?
     private var windowNotification: NSObjectProtocol?
     private var escapeMonitor: Any?
+    private var chromeTimer: Timer?
     private weak var watchedWindow: NSWindow?
     private var chrome: Chrome?
 
@@ -74,14 +75,12 @@ import SwiftUI
         window.toolbar?.isVisible = false
         window.isMovableByWindowBackground = true
         window.setFrame(frame, display: false)
-        // SwiftUI can finish applying its scene chrome after view attachment.
-        // Reassert the transparent title region once that pass has completed.
-        DispatchQueue.main.async { [weak self, weak window] in
-            guard let self, self.blocksLibrary, let window, self.watchedWindow === window else { return }
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-            window.titlebarSeparatorStyle = .none
-            window.toolbar?.isVisible = false
+        Self.setWindowButtonsHidden(window, true)
+        // SwiftUI can reapply its scene chrome (title, buttons) after view
+        // attachment; keep the window clean for the whole animation.
+        DispatchQueue.main.async { [weak self, weak window] in self?.keepChromeHidden(window) }
+        chromeTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self, weak window] _ in
+            Task { @MainActor in self?.keepChromeHidden(window) }
         }
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak window] event in
             guard event.window === window, event.keyCode == 53,
@@ -94,6 +93,22 @@ import SwiftUI
             forName: NSWindow.willCloseNotification, object: window, queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in self?.finishImmediately() }
+        }
+    }
+
+    private func keepChromeHidden(_ window: NSWindow?) {
+        guard blocksLibrary, let window, watchedWindow === window else { return }
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.titlebarSeparatorStyle = .none
+        window.toolbar?.isVisible = false
+        Self.setWindowButtonsHidden(window, true)
+    }
+
+    /// Close, minimize and full-screen buttons are hidden while the animation plays.
+    static func setWindowButtonsHidden(_ window: NSWindow, _ hidden: Bool) {
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(kind)?.isHidden = hidden
         }
     }
 
@@ -110,6 +125,8 @@ import SwiftUI
     func finishImmediately() {
         completion?.cancel(); completion = nil
         fadeCompletion?.cancel(); fadeCompletion = nil
+        chromeTimer?.invalidate(); chromeTimer = nil
+        if let window = watchedWindow { Self.setWindowButtonsHidden(window, false) }
         if let window = watchedWindow, let chrome {
             let frame = window.frame // Preserve the user's latest size/position.
             if !chrome.fullSize { window.styleMask.remove(.fullSizeContentView) }
@@ -132,7 +149,7 @@ import SwiftUI
     }
 
     deinit {
-        completion?.cancel(); fadeCompletion?.cancel()
+        completion?.cancel(); fadeCompletion?.cancel(); chromeTimer?.invalidate()
         if let motionNotification { NSWorkspace.shared.notificationCenter.removeObserver(motionNotification) }
         if let windowNotification { NotificationCenter.default.removeObserver(windowNotification) }
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
