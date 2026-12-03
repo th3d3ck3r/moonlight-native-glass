@@ -123,7 +123,7 @@ def main():
     fingerprint = hashlib.sha256("\n".join(digest_file(path) for path in (
         ROOT / "scripts/package-legal-notices.py", ROOT / "legal/components.json",
         binary, raw_app / "Contents/Info.plist", pathlib.Path(__file__),
-        *[ROOT / p for p in ["scripts/build-recorder-plugin.py", "recording/Recorder.mm", "recording/RecorderABI.h", "recording/AnnexB.h", "recording/BoundedQueue.h", "scripts/build-connection-view.py", "scripts/build-visual-resources.py", "macos-native/Sources/SmokeAccretionScene.swift", "macos-native/Sources/MoonlightLGTouchBarArt.swift", "macos-native/Sources/NativeTouchBarAnimationBridge.swift", "macos-native/Sources/SmokeAccretion.metal", "macos-native/Sources/TouchBarMoonPulse.metal", "macos-native/ConnectionHost/NativeConnectionHost.swift", "macos-native/Sources/NativeConnectionView.swift", "macos-native/Sources/NativeCrimsonTheme.swift", "macos-native/Sources/EngineProtocol.swift"]],
+        *[ROOT / p for p in ["scripts/thin-macos-bundle.py", "scripts/build-recorder-plugin.py", "recording/Recorder.mm", "recording/RecorderABI.h", "recording/AnnexB.h", "recording/BoundedQueue.h", "scripts/build-connection-view.py", "scripts/build-visual-resources.py", "macos-native/Sources/SmokeAccretionScene.swift", "macos-native/Sources/MoonlightLGTouchBarArt.swift", "macos-native/Sources/NativeTouchBarAnimationBridge.swift", "macos-native/Sources/SmokeAccretion.metal", "macos-native/Sources/TouchBarMoonPulse.metal", "macos-native/ConnectionHost/NativeConnectionHost.swift", "macos-native/Sources/NativeConnectionView.swift", "macos-native/Sources/NativeCrimsonTheme.swift", "macos-native/Sources/EngineProtocol.swift"]],
         ROOT / "macos-native/Resources/moonlight.icns",
         *sorted(p for p in (ROOT / "macos-native/Resources/Assets.xcassets").rglob("*") if p.is_file()))).encode()).hexdigest()
     helper = products / "MoonlightLGEngine.app"
@@ -151,6 +151,9 @@ def main():
     shutil.copy2(ROOT / "macos-native/Resources/moonlight.icns",
                  helper / "Contents/Resources/moonlight.icns")
     run([python, ROOT / "scripts/package-legal-notices.py", helper])
+    if architectures == ["arm64"]:
+        # The prebuilt dependencies are universal; keep only Apple Silicon code.
+        run([python, ROOT / "scripts/thin-macos-bundle.py", helper, "arm64"])
     run(["codesign", "--force", "--deep", "--sign", "-", helper])
     marker.write_text(fingerprint + "\n")
 
