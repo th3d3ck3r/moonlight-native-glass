@@ -5,6 +5,9 @@ import stat
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from macho_archs import archs as macho_archs  # noqa: E402
+
 
 def thin_bundle(bundle, architecture):
     if architecture != "arm64":
@@ -21,7 +24,9 @@ def thin_bundle(bundle, architecture):
         with path.open("rb") as source:
             if source.read(4) not in magic:
                 continue
-        slices = set(subprocess.check_output(["lipo", "-archs", str(path)], text=True).split())
+        slices = macho_archs(path)
+        if slices is None:
+            continue
         if architecture not in slices:
             raise RuntimeError(f"{path}: missing {architecture}: {slices}")
         checked += 1

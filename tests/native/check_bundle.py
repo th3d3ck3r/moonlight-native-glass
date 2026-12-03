@@ -6,6 +6,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
+from macho_archs import archs as macho_archs  # noqa: E402
+
 app = pathlib.Path(sys.argv[1])
 architecture = sys.argv[2]
 assert architecture in {"arm64", "x86_64", "universal"}, "Unknown bundle architecture"
@@ -90,7 +93,8 @@ for file in app.rglob("*"):
     description = subprocess.check_output(["file", "-b", str(file)], text=True)
     if "Mach-O" not in description:
         continue
-    slices = set(subprocess.check_output(["lipo", "-archs", str(file)], text=True).split())
+    slices = macho_archs(file)
+    assert slices, f"{file}: unreadable Mach-O header"
     assert required <= slices, f"{file}: missing {required - slices}"
     if architecture == "arm64":
         assert slices == {"arm64"}, f"{file}: Apple Silicon-only package contains {slices}"
