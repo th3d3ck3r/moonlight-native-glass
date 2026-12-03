@@ -197,7 +197,10 @@ float3 scene(float2 p, float t, float boot, float uP, float uC, float s, float f
     float3 dcol = mix(R * 0.8, mix(C, float3(1.0, 0.8, 0.86), ss(0.7, 1.0, temp)), temp);
     dcol = mix(dcol, float3(1.0, 0.88, 0.92), filam * ss(0.6, 1.0, temp) * 0.45);
     float3 disk = dcol * dens * dop * (1.35 + uC * 0.5);
-    float haze = exp(-abs(p.y) * 9.0) * ss(0.62, 0.2, abs(p.x)) * ss(inner * 0.9, inner * 1.6, abs(p.x));
+    // Clear the haze only in a circle around the moon. Cutting by horizontal
+    // distance alone made a dark vertical slot through the whole band while
+    // the moon was still small at the start of the startup animation.
+    float haze = exp(-abs(p.y) * 9.0) * ss(0.62, 0.2, abs(p.x)) * ss(inner * 0.9, inner * 1.6, rr);
     disk += C * 0.12 * haze * form;
     float isFront = ss(0.003, -0.003, p.y);
     col += C * 0.28 * exp(-rd * 3.2) * form * (1.0 + uC * 0.5);

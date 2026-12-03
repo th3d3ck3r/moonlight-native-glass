@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.1.2U — Startup seam, actual fix
+
+- 🌌 Fixed the dark vertical slot through the red haze at the start of the startup animation. The haze was cleared around the moon by horizontal distance only, which made a full-height slot while the moon was small; it is now cleared in a circle around the moon. (1.4.1.1U's shader change did not address this.)
+- Internal build 81.
+
 ## 🌙 1.4.1.1U — Clean startup and connection windows
 
 - 🌌 Fixed the dark vertical seam through the smoke at the start of the startup animation (a divide-by-zero in the shader while the moon's size was still 0).
