@@ -148,9 +148,9 @@ struct RecordingSection: Identifiable {
     func rescan() {
         let folder = directory
         watch(folder)
-        Task.detached(priority: .utility) { [weak self] in
-            let found = RecordingLibrary.read(folder)
-            await MainActor.run { self?.apply(found) }
+        Task { [weak self] in
+            let found = await Task.detached(priority: .utility) { RecordingLibrary.read(folder) }.value
+            self?.apply(found)
         }
     }
 
@@ -463,16 +463,13 @@ struct RecordingSection: Identifiable {
         while FileManager.default.fileExists(atPath: output.path) {
             output = folder.appendingPathComponent("\(base) \(number)").appendingPathExtension("mov"); number += 1
         }
-        session.outputURL = output
-        session.outputFileType = .mov
         session.timeRange = range
         session.metadata = (try? await asset.load(.metadata)) ?? []
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            session.exportAsynchronously { done.resume() }
-        }
-        guard session.status == .completed else {
+        do {
+            try await session.export(to: output, as: .mov)
+        } catch {
             try? FileManager.default.removeItem(at: output)
-            throw TrimError.failed(session.error?.localizedDescription ?? "The trimmed movie could not be saved.")
+            throw TrimError.failed(error.localizedDescription)
         }
         if let labels = RecordingSeekOptimizer.readAttribute(item.url, Self.infoAttribute) {
             RecordingSeekOptimizer.writeAttribute(output, Self.infoAttribute, labels)
