@@ -64,6 +64,9 @@ def prepare_sources():
         modules = json.loads((ROOT / "scripts/xcode-submodules.json").read_text())
         for module in modules:
             folder = ROOT / module["path"]
+            if folder.is_dir() and not (folder / ".git").exists() and any(folder.iterdir()):
+                # A full local source package already contains these pinned sources.
+                continue
             if not (folder / ".git").exists():
                 folder.parent.mkdir(parents=True, exist_ok=True)
                 run(["git", "clone", "--no-checkout", module["url"], folder], env=environment)

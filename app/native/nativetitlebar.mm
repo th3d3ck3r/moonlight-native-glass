@@ -818,7 +818,13 @@ void nativeTitlebarAttach(void* window) {
     titlebar.background=[[[MLTitlebarBackground alloc] initWithFrame:NSZeroRect] autorelease];
     titlebar.background.identifier=@"NativeStreamTitlebarBackground";
     NSView* glass;
-    if (@available(macOS 26.0, *)) {
+    if (!nativeOverlayUsesGlass()) {
+        // Solid surface while streaming; see nativeOverlayUsesGlass().
+        glass=[[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
+        glass.wantsLayer=YES; glass.layer.cornerRadius=12; glass.layer.masksToBounds=YES;
+        glass.layer.backgroundColor=(crimsonEnabled() ? [NSColor colorWithSRGBRed:.045 green:.025 blue:.035 alpha:.9]
+                                                     : [NSColor.windowBackgroundColor colorWithAlphaComponent:.9]).CGColor;
+    } else if (@available(macOS 26.0, *)) {
         NSGlassEffectView* effect=[[[NSGlassEffectView alloc] initWithFrame:NSZeroRect] autorelease];
         effect.cornerRadius=12;
         effect.contentView=[[[NSView alloc] initWithFrame:NSZeroRect] autorelease]; glass=effect;

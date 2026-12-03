@@ -31,7 +31,7 @@ A near-black **Crimson Glass** interface, deep-red accents, native navigation, a
 |---|---|
 | 🍎 **Apple Silicon — M1 and newer** | [**Download Apple Silicon-only ZIP**](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/MoonlightLG-1.3.10.3-arm64.zip) |
 
-[📝 Release notes](https://github.com/th3d3ck3r/moonlight-native-glass/releases/tag/moonlightlg-v1.3.10.3) · [🔐 SHA-256 checksums](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/SHA256SUMS.txt) · [📚 Changelog](https://github.com/th3d3ck3r/moonlight-native-glass/blob/feature/recording-plugin/CHANGELOG.md) · [Earlier releases](https://github.com/th3d3ck3r/moonlight-native-glass/releases)
+[📝 Release notes](https://github.com/th3d3ck3r/moonlight-native-glass/releases/tag/moonlightlg-v1.3.10.3) · [🔐 SHA-256 checksums](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/SHA256SUMS.txt) · [📚 Changelog](https://github.com/th3d3ck3r/moonlight-native-glass/blob/main/CHANGELOG.md) · [Earlier releases](https://github.com/th3d3ck3r/moonlight-native-glass/releases)
 
 **Requires macOS 15 or later.** Apple Silicon-only includes arm64 code throughout the app, bundled engine, frameworks, and plugins. This release delivers the Apple Silicon-only package; earlier Intel/Universal packages remain in [release history](https://github.com/th3d3ck3r/moonlight-native-glass/releases).
 
@@ -121,7 +121,17 @@ For a problem report, include your Mac model, macOS version, host software, wind
 
 ## 🛠️ Build from source
 
-Use Xcode 26+, Qt 6.11.2, and Python 3:
+### Easiest: one double-click
+
+1. Install Apple's **Command Line Tools** with the macOS 26 SDK: run `xcode-select --install` in Terminal, or let the script open the installer for you. The full Xcode app is **not** needed.
+2. Unzip the source package into a folder whose path has **no spaces** (for example `~/Developer/MoonlightLG`).
+3. Right-click **Build MoonlightLG.command** → **Open** (the first time only; macOS asks because the script was downloaded).
+
+The script checks macOS, the Command Line Tools and their SDK, the compilers and free disk space. Xcode's Metal and asset compilers are not part of the Command Line Tools, so the build uses the compiled animations and artwork in `prebuilt/visual-resources` (from the 1.3.10.3 release, verified against the current sources); if you have Xcode, it compiles them from source instead. On the first run it downloads a private Python and Qt 6.11.2 into `build/xcode-dependencies` (about 1.5 GB, nothing installed system-wide), uses the Moonlight dependency package bundled in `deps/`, builds for your Mac, and shows the finished `MoonlightLG.app` in Finder. Later builds reuse the downloads. A full log is saved to `build/build-log.txt`.
+
+### Manually
+
+Use the Command Line Tools for Xcode 26 (or Xcode 26+), Qt 6.11.2, and Python 3.10+:
 
 ```bash
 git clone --recurse-submodules --branch moonlightlg-v1.3.10.3 https://github.com/th3d3ck3r/moonlight-native-glass.git
@@ -132,7 +142,7 @@ bash scripts/build-native-macos.sh arm64
 # Universal: bash scripts/build-native-macos.sh universal
 ```
 
-Open **MoonlightLG.xcodeproj** for the main app, Startup Preview, and UI Preview schemes. The app and corresponding source archive were built from commit `81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd`. The release tag points to this exact source commit. The `feature/recording-plugin` branch contains ongoing development. `master` retains the upstream engine baseline and project overview.
+Open **MoonlightLG.xcodeproj** for the main app, Startup Preview, and UI Preview schemes. The app and corresponding source archive were built from commit `81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd`. The release tag points to this exact source commit. Development happens on `main`; each release is a tag.
 
 ## 💛 Credits & license
 

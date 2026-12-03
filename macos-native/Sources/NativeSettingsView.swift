@@ -290,6 +290,7 @@ private struct OverlaySettings: View {
     @AppStorage("streamStatsGraphs", store: Self.defaults) private var streamStatsGraphs = true
     @AppStorage("scale", store: Self.defaults) private var scale = 1.0
     @AppStorage("position", store: Self.defaults) private var position = "topLeft"
+    @AppStorage("glassStreamOverlays", store: Self.defaults) private var glassStreamOverlays = false
     @State private var buttons = Self.savedButtons()
     private static func savedButtons() -> [Int] {
         guard let saved = defaults.array(forKey: "buttons") as? [Int] else { return [2,3,1,6,7] }
@@ -299,6 +300,11 @@ private struct OverlaySettings: View {
     }
     private let names = ["Close Stream Window", "Release / Capture Input", "Full Screen", "Statistics", "Mouse Mode", "Cursor Visibility", "Minimize", "Paste Clipboard", "Pointer Region Lock", "Disconnect and Exit", "Keyboard Capture", "Show / Hide Controls"]
     var body: some View {
+        Section("Overlay Performance") {
+            Toggle("Glass Effects Over the Stream", isOn: $glassStreamOverlays)
+                .accessibilityIdentifier("glass-stream-overlays")
+            Text("Off (recommended): statistics, controls, hardware monitor and the stream title bar use solid surfaces. Glass blur over live video is redrawn for every frame and can cause stutter while an overlay is open. Applies to the next stream.").font(.caption).foregroundStyle(.secondary)
+        }
         Section("Statistics Overlay") {
             Toggle("Show Graphs", isOn: $streamStatsGraphs).accessibilityIdentifier("stream-statistics-graphs")
             HStack { Text("Size"); Slider(value: $scale, in: 0.8...1.5, step: 0.05); Text("\(Int(scale * 100))%").monospacedDigit().frame(width: 46) }
@@ -391,6 +397,7 @@ private struct RecordingSettings: View {
     @AppStorage("enabled", store: defaults) private var enabled = false
     @AppStorage("mode", store: defaults) private var mode = 0
     @AppStorage("periodicKeyframes", store: defaults) private var periodicKeyframes = false
+    @AppStorage("seekOptimize", store: defaults) private var seekOptimize = true
     @AppStorage("codec", store: defaults) private var codec = 1
     @AppStorage("resolution", store: defaults) private var resolution = 0
     @AppStorage("fps", store: defaults) private var fps = 0
@@ -413,6 +420,9 @@ private struct RecordingSettings: View {
                 Toggle("Request Keyframes for Seeking (Experimental)", isOn: $periodicKeyframes)
                     .accessibilityIdentifier("recording-periodic-keyframes")
                 Text("During Original Stream Quality recording, asks the host for a keyframe at most once every 10 seconds. The host controls when a keyframe arrives. Applies to the next stream.").foregroundStyle(.secondary)
+                Toggle("Make Recordings Seekable", isOn: $seekOptimize)
+                    .accessibilityIdentifier("recording-seek-optimize")
+                Text("Hosts send very few keyframes, so long original-quality recordings seek slowly. When you stop a recording, MoonlightLG re-saves it in the background with a keyframe every 2 seconds, at a high bitrate based on the original. While you are still streaming it runs slowly (at most twice real time) so the stream keeps priority, then at full speed after you disconnect. The original file is replaced only after the new one is complete.").foregroundStyle(.secondary)
             } else {
                 Picker("Codec", selection: $codec) { Text("H.264").tag(1); Text("HEVC").tag(2) }
                 Picker("Resolution", selection: $resolution) {

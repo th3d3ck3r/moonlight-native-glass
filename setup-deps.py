@@ -24,6 +24,14 @@ def download_and_extract():
     
     target_dir = os.path.join(os.getcwd(), "libs", subfolder)
     url = f"https://github.com/{ORGANIZATION}/{PREBUILT_REPO}/releases/download/{TAG}/{asset_name}"
+    marker = os.path.join(target_dir, f".deps-{TAG}")
+    # Local source packages bundle the same pinned archive under deps/ so a
+    # build needs no download. Reuse an already extracted copy of this tag.
+    bundled = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deps", TAG, asset_name)
+
+    if os.path.exists(marker):
+        print(f"Dependencies {TAG} already present")
+        return
 
     if os.path.exists(target_dir):
         print("Cleaning target directory...")
@@ -33,18 +41,24 @@ def download_and_extract():
 
     archive_path = os.path.join(target_dir, asset_name)
 
-    print(f"Downloading {asset_name}...")
-    try:
-        urllib.request.urlretrieve(url, archive_path)
-    except Exception as e:
-        print(f"Download failed: {e}")
-        sys.exit(1)
+    if os.path.exists(bundled):
+        print(f"Using bundled {asset_name}...")
+        shutil.copyfile(bundled, archive_path)
+    else:
+        print(f"Downloading {asset_name}...")
+        try:
+            urllib.request.urlretrieve(url, archive_path)
+        except Exception as e:
+            print(f"Download failed: {e}")
+            sys.exit(1)
 
     print(f"Extracting {asset_name}...")
     with zipfile.ZipFile(archive_path, 'r') as zip_ref:
         zip_ref.extractall(target_dir)
 
     os.remove(archive_path)
+    with open(marker, "w") as stamp:
+        stamp.write(TAG + "\n")
     print(f"Dependencies successfully deployed")
 
 if __name__ == "__main__":

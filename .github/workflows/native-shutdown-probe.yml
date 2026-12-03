@@ -1,7 +1,7 @@
 name: MoonlightLG presentation shutdown regression
 on:
   push:
-    branches: [feature/native-boot-animation, feature/recording-plugin]
+    branches: [main]
     paths: [.github/workflows/native-shutdown-probe.yml, tests/native/NativeShutdownTests.mm, tests/native/StreamWindowTests.mm, tests/native/OverlayTests.mm, tests/native/AudioMuteTests.cpp, tests/native/extract_native_audio_callback.py, tests/native/FullscreenWindowTests.mm, tests/native/extract_native_focus_methods.py, tests/native/extract_native_exit_shortcut.py, app/native/nativeapplication.mm, app/native/nativetitlebar.mm, app/native/nativehardware.inc, app/native/nativestreamstats.h, app/native/nativestreamstats.inc, tests/native/StreamStatsTests.cpp, app/native/nativeplaybackvolume.h, app/streaming/audio/audio.cpp, tests/native/TitlebarFixture.h, app/native/nativeoverlay.mm, app/native/nativeoverlay.h, app/streaming/input/keyboard.cpp, app/streaming/session.cpp]
 permissions:
   contents: read

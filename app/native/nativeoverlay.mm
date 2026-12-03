@@ -14,6 +14,12 @@ static void reloadCrimsonAppearance(NSUserDefaults* defaults) {
     crimsonAppearance = [defaults objectForKey:@"crimsonGlass"] ? [defaults boolForKey:@"crimsonGlass"] : YES;
 }
 static BOOL crimsonEnabled() { return crimsonAppearance; }
+static BOOL glassOverlays = NO;
+bool nativeOverlayUsesGlass() { return glassOverlays; }
+static NSColor* solidSurfaceColor(BOOL crimson, BOOL opaque) {
+    NSColor* base = crimson ? [NSColor colorWithSRGBRed:0.045 green:0.025 blue:0.035 alpha:1] : NSColor.windowBackgroundColor;
+    return [base colorWithAlphaComponent:opaque ? 1 : 0.86];
+}
 static NSColor* crimsonAccent() { return [NSColor colorWithSRGBRed:0.95 green:0.19 blue:0.32 alpha:1]; }
 static NSString* const changed = @"com.moonlight-stream.NativeGlass.overlaySettingsChanged";
 static NSString* const toggle = @"com.moonlight-stream.NativeGlass.toggleStreamControls";
@@ -59,6 +65,7 @@ static void applyPanelTheme(NSPanel* panel) {
     if (!panel) return;
     BOOL crimson = crimsonEnabled();
     BOOL reduce = [NSWorkspace sharedWorkspace].accessibilityDisplayShouldReduceTransparency;
+    BOOL solid = reduce || !glassOverlays;
     panel.appearance = crimson ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua] : nil;
     NSView* root = panel.contentView;
     NSView* content = root;
@@ -77,7 +84,7 @@ static void applyPanelTheme(NSPanel* panel) {
     panel.backgroundColor = NSColor.clearColor;
     root.wantsLayer = YES;
     root.layer.cornerRadius = 12; root.layer.masksToBounds = YES;
-    root.layer.backgroundColor = reduce ? (crimson ? [NSColor colorWithSRGBRed:0.045 green:0.025 blue:0.035 alpha:1] : NSColor.windowBackgroundColor).CGColor : nullptr;
+    root.layer.backgroundColor = solid ? solidSurfaceColor(crimson, reduce).CGColor : nullptr;
     MLOverlayTintView* wash = nil;
     for (NSView* child in content.subviews) if ([child isKindOfClass:MLOverlayTintView.class]) { wash = (MLOverlayTintView*)child; break; }
     if (!wash) {
@@ -138,13 +145,20 @@ static MLOverlayController* controller;
     panel.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
     panel.becomesKeyOnlyIfNeeded = YES;
     panel.appearance = crimsonEnabled() ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua] : nil;
-    NSVisualEffectView* material = [[[NSVisualEffectView alloc] initWithFrame:panel.contentView.bounds] autorelease];
-    material.material = NSVisualEffectMaterialHUDWindow; material.blendingMode = NSVisualEffectBlendingModeBehindWindow; material.state = NSVisualEffectStateActive;
+    NSView* material;
+    if (glassOverlays) {
+        NSVisualEffectView* blur = [[[NSVisualEffectView alloc] initWithFrame:panel.contentView.bounds] autorelease];
+        blur.material = NSVisualEffectMaterialHUDWindow; blur.blendingMode = NSVisualEffectBlendingModeBehindWindow; blur.state = NSVisualEffectStateActive;
+        material = blur;
+    } else {
+        // Solid surface: nothing samples the video behind the panel.
+        material = [[[NSView alloc] initWithFrame:panel.contentView.bounds] autorelease];
+    }
     material.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable; material.wantsLayer = YES; material.layer.cornerRadius = 12; material.layer.masksToBounds = YES;
     panel.contentView = material;
     NSView* container = material;
     if (@available(macOS 26.0, *)) {
-        if (![NSWorkspace sharedWorkspace].accessibilityDisplayShouldReduceTransparency) {
+        if (glassOverlays && ![NSWorkspace sharedWorkspace].accessibilityDisplayShouldReduceTransparency) {
             NSGlassEffectView* glass = [[[NSGlassEffectView alloc] initWithFrame:material.frame] autorelease];
             glass.cornerRadius = 12;
             glass.tintColor = crimsonEnabled() ? [crimsonAccent() colorWithAlphaComponent:0.16] : nil;
@@ -199,6 +213,7 @@ static MLOverlayController* controller;
         [content addSubview:self.statsView];
     }
     [self.statsView refresh];
+    self.stats.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     if (!self.status) { NSTextField* label = nil; self.status = [self panelWithText:&label]; self.statusText = label; }
     if (self.controls) { [self.parent removeChildWindow:self.controls]; [self.controls orderOut:nil]; self.controls = nil; }
     if (self.showingControls) {
@@ -234,8 +249,11 @@ static MLOverlayController* controller;
 - (void)setPanel:(NSPanel*)panel visible:(BOOL)visible {
     if (!panel) return;
     if (visible) {
+        // Layout runs on every statistics update. Re-ordering an already
+        // visible child window is a WindowServer transaction on the thread
+        // that also presents video frames, so only order it in when needed.
         if (panel.parentWindow != self.parent) [self.parent addChildWindow:panel ordered:NSWindowAbove];
-        [panel orderFront:nil];
+        if (!panel.visible) [panel orderFront:nil];
     } else {
         if (panel.parentWindow) [panel.parentWindow removeChildWindow:panel];
         if (panel.visible) [panel orderOut:nil];
@@ -276,7 +294,9 @@ static MLOverlayController* controller;
             if (!NSEqualRects(panel.frame,frame)) [panel setFrame:frame display:NO];
             self.statsView.frame=panel.contentView.bounds; [self.statsView refresh];
             [self setPanel:panel visible:self.parent.visible && !self.parent.miniaturized];
-            applyPanelTheme(panel); panel.appearance=[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]; continue;
+            // Theme and appearance are applied when the panel is created and
+            // when settings change (refresh), not on every one-second update.
+            continue;
         }
         NSTextField* label=self.statusText;
         label.stringValue=[NSString stringWithUTF8String:copy[i].text] ?: @"";
@@ -299,9 +319,12 @@ static MLOverlayController* controller;
         if (!NSEqualRects(panel.frame,frame)) [panel setFrame:frame display:NO];
         BOOL visible=self.parent.visible && !self.parent.miniaturized;
         [self setPanel:panel visible:visible];
-        applyPanelTheme(panel);
     }
-    if (self.controls) { applyPanelTheme(self.controls); NSRect frame=self.controls.frame; frame.origin=NSMakePoint(NSMidX(bounds)-frame.size.width/2,NSMinY(bounds)+12); [self.controls setFrame:frame display:NO]; [self setPanel:self.controls visible:self.parent.visible && !self.parent.miniaturized]; }
+    if (self.controls) {
+        NSRect frame=self.controls.frame; frame.origin=NSMakePoint(NSMidX(bounds)-frame.size.width/2,NSMinY(bounds)+12);
+        if (!NSEqualRects(self.controls.frame,frame)) [self.controls setFrame:frame display:NO];
+        [self setPanel:self.controls visible:self.parent.visible && !self.parent.miniaturized];
+    }
     } @finally { self.layingOut=NO; }
 }
 - (void)invalidate {
@@ -316,7 +339,6 @@ static MLOverlayController* controller;
 }
 @end
 
-bool nativeOverlayControlsEnabled() { return [controller.defaults boolForKey:@"controlsEnabled"]; }
 bool nativeOverlayConfigured() { return configured.load(); }
 void nativeOverlayInitializeActions() {
     // Called on the SDL main thread before any helper command producer starts.
@@ -356,6 +378,10 @@ void nativeOverlayAttach(void* window, const char* token) {
     if (controller && controller.parent == (NSWindow*)window) return;
     nativeOverlayDetach();
     nativeOverlayInitializeActions();
+    {
+        NSUserDefaults* defaults=[[[NSUserDefaults alloc] initWithSuiteName:suite] autorelease];
+        glassOverlays=[defaults boolForKey:@"glassStreamOverlays"];
+    }
     controller=[[MLOverlayController alloc] init]; controller.parent=(NSWindow*)window; controller.token=[NSString stringWithUTF8String:token];
     @try { [controller refresh]; nativeTitlebarAttach(window); configured=true; }
     @catch (NSException* error) { SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Native overlay unavailable: %s", error.reason.UTF8String); nativeOverlayDetach(); }

@@ -1,5 +1,14 @@
 # MoonlightLG changelog
 
+## 🌙 1.3.11.0U — Smoother overlays, seekable recordings, local builds
+
+- ⚡ Stream overlays (statistics, status, controls, hardware monitor, stream title bar) use solid surfaces by default. Blur and Liquid Glass over live video were re-rendered for every frame and could cause stutter while an overlay was open. **Settings → Overlay → Glass Effects Over the Stream** restores glass.
+- ⚡ The statistics panel no longer re-applies its theme, re-orders its window or resizes the controls panel on every one-second update.
+- 🎬 Original Stream Quality recordings are re-saved as soon as recording stops, with a keyframe every 2 seconds, so long recordings seek quickly. While the stream is still running the re-save is paced to at most twice real time at background priority; after you disconnect it runs at full speed. The original file is replaced only after the new one is verified. **Settings → Recording → Make Recordings Seekable** (on by default).
+- 🛠️ `Build MoonlightLG.command` builds the app locally with only Apple's Command Line Tools (no Xcode): it checks the tools, SDK and disk space, installs Qt 6.11.2 into the project folder on first run, uses the bundled Moonlight dependencies and writes a log. Without Xcode's Metal/asset compilers, the verified compiled shaders and artwork in `prebuilt/visual-resources` are used.
+- 🧹 Remove the unused `nativeOverlayControlsEnabled`, the upstream Linux/Windows/Steam Link workflows, and point the remaining workflows at `main`. Old audit and plan notes moved to `docs/archive`.
+- Internal build 69.
+
 ## 🌙 1.3.10.3 — Stream responsiveness
 
 - 🎮 Prioritize the streaming helper and its input event loop during active streams.

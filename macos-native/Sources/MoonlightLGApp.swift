@@ -1,10 +1,12 @@
 import AppKit
+import Combine
 import SwiftUI
 
 final class NativeAppDelegate: NSObject, NSApplicationDelegate {
     weak var store: EngineStore?
     weak var boot: NativeBootPresentation?
     var statusMenu: NativeStatusMenu?
+    var seekOptimization: AnyCancellable?
     var openPrimaryWindow: (() -> Void)?
     func applicationDidFinishLaunching(_ notification: Notification) {
         if CommandLine.arguments.contains("--design-preview") {
@@ -46,7 +48,7 @@ final class NativeAppDelegate: NSObject, NSApplicationDelegate {
         store?.shutdown()
         return .terminateNow
     }
-    func applicationWillTerminate(_ notification: Notification) { boot?.finishImmediately(); store?.shutdown(waitForDiscovery: true) }
+    func applicationWillTerminate(_ notification: Notification) { RecordingSeekOptimizer.shared.cancel(); boot?.finishImmediately(); store?.shutdown(waitForDiscovery: true) }
 }
 
 @main struct MoonlightLGApp: App {
@@ -136,6 +138,12 @@ private struct NativeStatusActions: View {
             delegate.statusMenu?.bind(to: store.$streamWindowExists)
             delegate.statusMenu?.bindStreaming(to: store.$streamStarted)
             delegate.statusMenu?.bindState(to: store.$menuState)
+            // Original-quality recordings are re-saved for fast seeking as soon as
+            // recording stops; the work is paced while a stream is running.
+            delegate.seekOptimization = store.$streamActive.removeDuplicates().receive(on: DispatchQueue.main).sink { active in
+                RecordingSeekOptimizer.shared.setStreaming(active)
+                RecordingSeekOptimizer.shared.resume()
+            }
             let openLibrary: () -> Void = {
                     openWindow(id: "library")
                     if let window = store.libraryWindow {

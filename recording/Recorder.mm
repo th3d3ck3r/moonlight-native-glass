@@ -21,8 +21,21 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <cstring>
+#include <sys/xattr.h>
 
 namespace {
+// Original Stream Quality copies the host's video, which has very few
+// keyframes. Mark finished files so the MoonlightLG app can re-save them with
+// regular keyframes after the stream ends (RecordingSeekOptimizer.swift).
+void markForSeekOptimization(NSString* file) {
+    if(!file) return;
+    const char value='1';
+    if(setxattr(file.fileSystemRepresentation,"com.moonlightlg.needs-seek-optimization",&value,1,0,0)!=0) return;
+    // Tell the MoonlightLG app right away, so the re-save starts when the
+    // recording stops rather than when the stream ends.
+    [[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.moonlightlg.recordingFinished"
+        object:nil userInfo:nil deliverImmediately:YES];
+}
 constexpr size_t MaxIngress=MLG_RECORDER_MAX_FRAME_BYTES, MaxPackets=256;
 
 uint64_t steadyMilliseconds() {
@@ -340,6 +353,7 @@ struct Recorder {
         dispatch_group_enter(exports);
         ending->finish([this,ending](bool ok,NSString* result) {
             if(!ok) logRecorderEvent(@"recording finalize",result.UTF8String,ending->path);
+            else if(cfg.mode==0) markForSeekOptimization(ending->path);
             { std::lock_guard<std::mutex> l(statusMutex); if(!ok) current.failed=1; snprintf(current.message,sizeof(current.message),"%s",result.UTF8String ?: "Finished"); }
             dispatch_group_leave(exports);
         });
@@ -361,6 +375,7 @@ struct Recorder {
                     dispatch_group_enter(exports);
                     output->finish([this,output](bool success,NSString* result) {
                         if(!success) logRecorderEvent(@"replay finalize",result.UTF8String,output->path);
+                        else if(cfg.mode==0) markForSeekOptimization(output->path);
                         { std::lock_guard<std::mutex> l(statusMutex); current.saving=0; if(!success) current.failed=1; snprintf(current.message,sizeof(current.message),"%s",result.UTF8String); }
                         dispatch_group_leave(exports);
                     });

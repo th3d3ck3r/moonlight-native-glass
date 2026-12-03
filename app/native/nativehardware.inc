@@ -117,7 +117,12 @@ static MLHardwareSample sharedHardwareSample() {
         self.material=[[[MLHardwareMaterial alloc] initWithFrame:frame] autorelease];
         self.material.wantsLayer=YES; self.material.layer.cornerRadius=12; self.material.layer.masksToBounds=YES;
         NSView* effect;
-        if (@available(macOS 26.0,*)) {
+        if (!nativeOverlayUsesGlass()) {
+            // Solid surface: a blur here would re-sample the video every frame.
+            effect=[[[NSView alloc] initWithFrame:self.bounds] autorelease];
+            effect.wantsLayer=YES; effect.layer.cornerRadius=12;
+            effect.layer.backgroundColor=[NSColor colorWithSRGBRed:.035 green:.025 blue:.03 alpha:.82].CGColor;
+        } else if (@available(macOS 26.0,*)) {
             NSGlassEffectView* glass=[[[NSGlassEffectView alloc] initWithFrame:self.bounds] autorelease];
             glass.cornerRadius=12; glass.contentView=[[[NSView alloc] initWithFrame:self.bounds] autorelease];
             effect=glass;

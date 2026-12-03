@@ -1,7 +1,7 @@
 name: MoonlightLG Recorder Validation
 on:
   push:
-    branches: [feature/recording-plugin]
+    branches: [main]
     paths: ['recording/**', 'tests/native/Recorder*', 'scripts/build-recorder-plugin.py', '.github/workflows/recording-plugin.yml']
   workflow_dispatch:
 permissions:

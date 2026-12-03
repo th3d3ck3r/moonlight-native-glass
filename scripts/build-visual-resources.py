@@ -6,6 +6,7 @@ NSImage(named:) must work when the connection view runs in the Qt/SDL helper.
 """
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -24,6 +25,38 @@ for path in inputs:
 key = digest.hexdigest()
 cache = ROOT / 'build/visual-resources' / key
 marker = cache / 'visual-resources.json'
+
+
+def tool_available(*arguments):
+    try:
+        return subprocess.run(['xcrun', *arguments], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        return False
+
+
+# The Metal shader compiler and the asset catalog compiler ship only with the
+# full Xcode. With Command Line Tools alone, use the compiled copies from the
+# 1.3.10.3 release in prebuilt/, but only while every source they were compiled
+# from is byte-for-byte unchanged.
+have_compilers = tool_available('--sdk', 'macosx', 'metal', '--version') and tool_available('--find', 'actool')
+if not marker.exists() and (not have_compilers or os.environ.get('MOONLIGHTLG_PREBUILT_VISUALS') == '1'):
+    prebuilt = ROOT / 'prebuilt/visual-resources'
+    manifest = json.loads((prebuilt / 'manifest.json').read_text())
+    current = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in [*shaders, *sorted(p for p in catalog.rglob('*') if p.is_file())]}
+    changed = sorted(set(current.items()) ^ set(manifest['sources'].items()))
+    if changed:
+        sys.exit('Shaders or app artwork changed since the prebuilt copies were made:\n  '
+                 + '\n  '.join(sorted({name for name, _ in changed}))
+                 + '\nRecompiling them needs the full Xcode (Metal and asset compilers).')
+    for name, expected in manifest['outputs'].items():
+        if hashlib.sha256((prebuilt / name).read_bytes()).hexdigest() != expected:
+            sys.exit('prebuilt/visual-resources/' + name + ' is damaged; re-download the source package.')
+    output.mkdir(parents=True, exist_ok=True)
+    for name in ['default.metallib', 'Assets.car', 'visual-resources.json']:
+        shutil.copy2(prebuilt / name, output / name)
+    print('Packaged prebuilt Smoke accretion Metal library and artwork (no Xcode compilers):', output, flush=True)
+    sys.exit(0)
+
 if not marker.exists():
     cache.mkdir(parents=True, exist_ok=True)
     air_files = []

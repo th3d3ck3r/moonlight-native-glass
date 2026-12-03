@@ -17,7 +17,11 @@ bool nativeOverlayConfigured();
 // Measurement-only publication: never toggles or opens an on-screen overlay.
 void nativeOverlayPresentStatistics(const char* text);
 int nativeOverlayShortcut(const SDL_KeyboardEvent* event);
-bool nativeOverlayControlsEnabled();
+// Blur and Liquid Glass over live video are re-rendered for every video frame
+// and stop macOS from presenting the stream directly, which causes dropped
+// frames. Stream overlays use solid surfaces unless the user opts into glass
+// (Settings > Overlay > Glass Effects Over the Stream). Latched when a stream window attaches.
+bool nativeOverlayUsesGlass();
 bool nativeOverlayConsumeKeyRelease(bool& consumed, Uint8 state);
 
 // Queue an existing action on SDL's main event loop; never call input from AppKit.

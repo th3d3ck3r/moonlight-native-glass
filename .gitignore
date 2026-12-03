@@ -10,3 +10,6 @@ config.tests/*/Makefile
 **/xcuserdata/
 *.xcuserstate
 **/__pycache__/
+
+# Moonlight dependency archive bundled only in local source packages
+/deps/

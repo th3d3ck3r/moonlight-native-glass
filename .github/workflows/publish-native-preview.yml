@@ -1,7 +1,7 @@
 name: Publish MoonlightLG 1.3.10.3
 on:
   push:
-    branches: [feature/recording-plugin]
+    branches: [main]
     paths: [.github/workflows/publish-native-preview.yml]
 permissions:
   contents: read
@@ -108,7 +108,7 @@ jobs:
           for path, name in [('/tmp/build-run.json', 'MoonlightLG macOS Validation'), ('/tmp/xcode-run.json', 'MoonlightLG Xcode Project Validation')]:
               run = json.load(open(path))
               assert run['head_sha'] == os.environ['VALIDATED_SHA']
-              assert run['head_branch'] == 'feature/recording-plugin'
+              assert run['head_branch'] == 'main'
               assert run['status'] == 'completed' and run['name'] == name
               if path == '/tmp/xcode-run.json':
                   assert run['conclusion'] == 'success'
@@ -129,7 +129,7 @@ jobs:
           paths = open('/tmp/release-changes.txt').read().splitlines()
           assert paths == ['.github/workflows/publish-native-preview.yml', 'docs/RELEASE_1.3.10.3.md'], paths
           PY
-          test "$(gh api "repos/$GH_REPO/git/ref/heads/feature/recording-plugin" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then echo 'Release already exists; refusing to replace it.' >&2; exit 1; fi
           if gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1; then echo 'Release tag already exists; refusing to retarget it.' >&2; exit 1; fi
       - name: Download validated packages and verify checksums
@@ -264,7 +264,7 @@ jobs:
     steps:
       - name: Verify and download the staged bundle
         run: |
-          test "$(gh api "repos/$GH_REPO/git/ref/heads/feature/recording-plugin" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           artifact="repos/$GH_REPO/actions/artifacts/$PREP_ARTIFACT"
           test "$(gh api "$artifact" --jq .digest)" = "sha256:${PREP_DIGEST#sha256:}"
           test "$(gh api "$artifact" --jq .workflow_run.id)" = "$GITHUB_RUN_ID"
