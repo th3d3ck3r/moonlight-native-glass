@@ -27,7 +27,7 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     var searchTitles: [String] {
         switch self {
         case .appearance: ["Crimson Glass", "Theme", "Touch Bar", "Show live stats on the main Touch Bar", "Use full Touch Bar"]
-        case .video: ["Resolution", "Asynchronous Metal Presentation"]
+        case .video: ["Resolution", "Frame Rate Presets", "Custom Frame Rate", "Bitrate", "Custom Bitrate", "Recommended Bitrate", "Asynchronous Metal Presentation"]
         case .input: ["Mouse Diagnostics", "Capture comparison", "Controller"]
         case .network: ["Test Internet Streaming Ports", "Local Network Settings"]
         case .overlay: ["Glass Effects Over the Stream", "Statistics Overlay", "Show Graphs", "Statistics Size", "Statistics Position", "Stream Controls", "Choose and Order Buttons"]
@@ -61,6 +61,9 @@ struct NativeSettingsView: View {
     @State private var transferMessage: String?
     @State private var nativeSize: VideoResolution?
     @State private var choseNative = false
+    @State private var customFPS = false
+    @State private var customBitrate = false
+    @State private var bitrateDraft: Double?
     var body: some View {
         // The same split view, sidebar material and row style as the library window.
         NavigationSplitView(columnVisibility: .constant(.all)) {
@@ -408,8 +411,145 @@ struct NativeSettingsView: View {
         }
         nativeSize = VideoResolution(width: mode.width, height: mode.height)
     }
+    // MARK: Frame rate and bitrate presets
+
+    private static let fpsPresets = [30, 60, 90, 120, 144, 240]
+    private var fpsValue: Int { (store.values["fps"] as? NSNumber)?.intValue ?? 60 }
+    private var bitrateValue: Int { (store.values["bitrateKbps"] as? NSNumber)?.intValue ?? 20000 }
+    private var bitrateLimit: Int { (store.values["unlockBitrate"] as? Bool ?? false) ? 500000 : 150000 }
+    /// The refresh rate of the display showing Settings.
+    private var displayHz: Int {
+        let screen = store.settingsWindow?.screen ?? NSScreen.main
+        let hz = screen?.maximumFramesPerSecond ?? 60
+        return hz > 0 ? hz : 60
+    }
+    private var fpsChoices: [Int] {
+        var choices = Self.fpsPresets
+        if !choices.contains(displayHz) { choices.append(displayHz); choices.sort() }
+        return choices
+    }
+    private var fpsIsCustom: Bool { customFPS || !fpsChoices.contains(fpsValue) }
+    private var bitrateIsCustom: Bool { customBitrate || bitrateValue % 500 != 0 || bitrateValue > bitrateLimit }
+
+    private func fpsName(_ fps: Int) -> String {
+        if fps == displayHz { return "\(fps) FPS (Display)" }
+        return fps > displayHz ? "\(fps) FPS (above display)" : "\(fps) FPS"
+    }
+
+    /// Stock Moonlight's default bitrate for a resolution and frame rate (StreamingPreferences::getDefaultBitrate).
+    static func defaultBitrate(width: Int, height: Int, fps: Int, yuv444: Bool) -> Int {
+        let frameFactor = (fps <= 60 ? Double(fps) : (Double(fps) / 60).squareRoot() * 60) / 30
+        let table: [(Double, Double)] = [(640 * 360, 1), (854 * 480, 2), (1280 * 720, 5), (1920 * 1080, 10), (2560 * 1440, 20), (3840 * 2160, 40)]
+        let pixels = Double(width * height)
+        var factor = table.last!.1
+        for (index, entry) in table.enumerated() where pixels <= entry.0 {
+            if pixels == entry.0 || index == 0 { factor = entry.1 }
+            else {
+                let lower = table[index - 1]
+                factor = (pixels - lower.0) / (entry.0 - lower.0) * (entry.1 - lower.1) + lower.1
+            }
+            break
+        }
+        if yuv444 { factor *= 2 }
+        return Int((factor * frameFactor).rounded()) * 1000
+    }
+    private var recommendedBitrate: Int {
+        Self.defaultBitrate(width: (store.values["width"] as? NSNumber)?.intValue ?? 1920,
+                                height: (store.values["height"] as? NSNumber)?.intValue ?? 1080,
+                                fps: fpsValue, yuv444: store.values["enableYUV444"] as? Bool ?? false)
+    }
+    private static func mbpsText(_ kbps: Int) -> String {
+        let mbps = Double(kbps) / 1000
+        return mbps == mbps.rounded() ? "\(Int(mbps)) Mbps" : String(format: "%.1f Mbps", mbps)
+    }
+
+    @ViewBuilder private var frameRateRow: some View {
+        LabeledContent("Frame Rate (FPS)") {
+            HStack(spacing: 10) {
+                if fpsIsCustom {
+                    NativeIntegerPreferenceEditor(value: fpsValue, bounds: range("fps"), label: "Frame Rate (FPS)", identifier: "setting-fps") {
+                        store.set("fps", $0)
+                    }.frame(width: 80)
+                } else {
+                    Picker("Frame Rate (FPS)", selection: Binding(get: { fpsValue }, set: { store.set("fps", $0) })) {
+                        ForEach(fpsChoices, id: \.self) { Text(fpsName($0)).tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
+                    .accessibilityIdentifier("fps-picker")
+                }
+                Toggle("Custom", isOn: Binding(get: { fpsIsCustom }, set: { on in
+                    customFPS = on
+                    // Leaving Custom picks the nearest preset.
+                    if !on, !fpsChoices.contains(fpsValue) {
+                        store.set("fps", fpsChoices.min(by: { abs($0 - fpsValue) < abs($1 - fpsValue) }) ?? 60)
+                    }
+                }))
+                .toggleStyle(.checkbox)
+                .accessibilityIdentifier("fps-custom")
+            }
+        }
+        .help("Presets include your display's refresh rate (\(displayHz) Hz). Custom accepts 10–480 FPS.")
+    }
+
+    @ViewBuilder private var bitrateRows: some View {
+        let current = bitrateDraft.map { Int(($0 * 1000).rounded()) } ?? bitrateValue
+        LabeledContent("Bitrate") {
+            HStack(spacing: 10) {
+                Text(Self.mbpsText(current)).monospacedDigit().foregroundStyle(.secondary)
+                Toggle("Custom", isOn: Binding(get: { bitrateIsCustom }, set: { on in
+                    customBitrate = on
+                    if !on, bitrateValue % 500 != 0 || bitrateValue > bitrateLimit {
+                        store.set("bitrateKbps", min(bitrateLimit, max(500, (bitrateValue / 500) * 500)))
+                    }
+                }))
+                .toggleStyle(.checkbox)
+                .accessibilityIdentifier("bitrate-custom")
+            }
+        }
+        if bitrateIsCustom {
+            LabeledContent("Exact Bitrate (Kbps)") {
+                NativeIntegerPreferenceEditor(value: bitrateValue, bounds: range("bitrateKbps"), label: "Bitrate (Kbps)", identifier: "setting-bitrateKbps") {
+                    store.set("bitrateKbps", $0)
+                }.frame(width: 100)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Slider(value: Binding(get: { bitrateDraft ?? Double(bitrateValue) / 1000 },
+                                      set: { bitrateDraft = $0 }),
+                       in: 0.5...(Double(bitrateLimit) / 1000), step: 0.5) {
+                    Text("Bitrate")
+                } minimumValueLabel: {
+                    Text("0.5").font(.caption).foregroundStyle(.secondary)
+                } maximumValueLabel: {
+                    Text("\(bitrateLimit / 1000)").font(.caption).foregroundStyle(.secondary)
+                } onEditingChanged: { editing in
+                    // Save once the drag ends instead of on every step.
+                    if !editing, let draft = bitrateDraft {
+                        bitrateDraft = nil
+                        store.set("bitrateKbps", Int((draft * 1000).rounded()))
+                    }
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("bitrate-slider")
+                HStack {
+                    Text("Recommended for this resolution and frame rate: \(Self.mbpsText(recommendedBitrate))")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Use Recommended") { store.set("bitrateKbps", min(recommendedBitrate, bitrateLimit)) }
+                        .controlSize(.small)
+                        .disabled(bitrateValue == recommendedBitrate)
+                        .accessibilityIdentifier("bitrate-recommended")
+                }
+            }
+        }
+    }
+
     @ViewBuilder private func preference(_ field: PreferenceField) -> some View {
-        if field.boolean {
+        if field.id == "fps" {
+            frameRateRow
+        } else if field.id == "bitrateKbps" {
+            bitrateRows
+        } else if field.boolean {
             Toggle(label(field.id), isOn: Binding(get: { store.values[field.id] as? Bool ?? false }, set: { store.set(field.id, $0) }))
         } else if !field.choices.isEmpty {
             Picker(label(field.id), selection: Binding(get: { (store.values[field.id] as? NSNumber)?.intValue ?? 0 }, set: { store.set(field.id, $0) })) {
@@ -476,6 +616,13 @@ struct NativeIntegerPreferenceEditor: NSViewRepresentable {
         func controlTextDidEndEditing(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
             submit(field, finishing: true)
+            field.layer?.borderWidth = 0
+        }
+        func controlTextDidBeginEditing(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField, field.focusRingType == .none else { return }
+            // Crimson Glass: a crimson ring instead of the system's blue one.
+            field.layer?.borderColor = NativeCrimsonTheme.accentNSColor.cgColor
+            field.layer?.borderWidth = 2
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -485,12 +632,16 @@ struct NativeIntegerPreferenceEditor: NSViewRepresentable {
         field.bezelStyle = .roundedBezel; field.alignment = .right
         field.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         field.delegate = context.coordinator
+        field.wantsLayer = true
+        field.layer?.cornerRadius = 6
         return field
     }
     func updateNSView(_ field: NSTextField, context: Context) {
         let owner = context.coordinator
         owner.value = value; owner.bounds = bounds; owner.changed = changed
         if field.currentEditor() == nil { field.stringValue = String(value); owner.submitted = value }
+        let crimson = UserDefaults.standard.object(forKey: NativeCrimsonTheme.key) as? Bool ?? true
+        field.focusRingType = crimson ? .none : .default
         field.setAccessibilityLabel(label); field.setAccessibilityIdentifier(identifier)
         field.toolTip = "\(label) · \(bounds.lowerBound)…\(bounds.upperBound). Valid changes save while typing."
     }

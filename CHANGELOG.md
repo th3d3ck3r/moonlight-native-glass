@@ -1,5 +1,13 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.0.2U — Frame rate and bitrate presets
+
+- 🎞️ **Frame rate** is a dropdown of presets (30, 60, 90, 120, 144, 240 FPS) that includes your display's refresh rate, marked "(Display)"; rates above it are labeled. A **Custom** checkbox switches to an exact number (10–480).
+- 📶 **Bitrate** is a slider in Mbps, like Moonlight (0.5–150, or up to 500 with Allow Higher Bitrates), with the recommended value for your resolution and frame rate and a **Use Recommended** button. A **Custom** checkbox switches to an exact Kbps field. The slider saves when you let go.
+- 🎨 Number fields in Settings use a crimson focus ring with Crimson Glass instead of the system blue ring.
+- The engine still stores plain FPS and Kbps values, so existing settings, Export/Import and Adjust Bitrate with Resolution are unchanged.
+- Internal build 76.
+
 ## 🌙 1.4.0.1U — Consistent sidebars
 
 - 🎨 Settings now uses the same split view as the library: the same sidebar background, gray symbols, row spacing and Crimson selection, instead of a gray panel with blue icons and a gray highlight.
