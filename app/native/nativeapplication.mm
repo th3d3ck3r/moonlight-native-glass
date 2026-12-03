@@ -537,7 +537,19 @@ bool nativeStartStreamMenuCommands(int fd) {
         SDL_Window* window = SDL_GetWindowFromID(self.windowDelegate.windowID);
         NSWindow* nativeWindow = nativeSDLWindow(window);
         if (nativeWindow.delegate == self.windowDelegate) nativeWindow.delegate = self.windowDelegate.original;
-        if (nativeWindow) sendWindowFrameEvent("windowClosed", nativeWindow);
+        if (nativeWindow) {
+            // Report the window mode the stream ended in (the hotkey or the
+            // green button may have changed it), so the next stream reuses it.
+            // 0 = fullscreen, 1 = borderless fullscreen, 2 = windowed (StreamingPreferences).
+            const Uint32 flags = self.windowDelegate.hiddenFullscreenFlags
+                ? self.windowDelegate.hiddenFullscreenFlags
+                : (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP);
+            const int mode = (flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP ? 1
+                           : (flags & SDL_WINDOW_FULLSCREEN) ? 0 : 2;
+            std::fprintf(stdout, "{\"event\":\"windowModeAtClose\",\"windowMode\":%d}\n", mode);
+            std::fflush(stdout);
+            sendWindowFrameEvent("windowClosed", nativeWindow);
+        }
     }
     self.windowDelegate = nil;
 }

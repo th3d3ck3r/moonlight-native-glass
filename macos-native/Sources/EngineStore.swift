@@ -155,6 +155,9 @@ struct PairingRequest: Identifiable {
     private var librarySwap = 0
     /// The computer the current stream belongs to (for Switch Host).
     @Published private(set) var streamComputerID: String?
+    /// Set when "Window Mode (Next Stream)" was chosen during this stream;
+    /// that explicit choice wins over the mode the stream ended in.
+    private var windowModeChosenThisStream = false
     let preview: Bool
     private var channel: EngineChannel?
     private var stream: EngineChannel?
@@ -412,6 +415,7 @@ struct PairingRequest: Identifiable {
             arguments += [frame.origin.x, frame.origin.y, frame.width, frame.height].map { String(format: "%.1f", $0) }
         }
         streamComputerID = computer.id
+        windowModeChosenThisStream = false
         let helper = EngineChannel(executable: executable, arguments: arguments,
                                    mouseDiagnostics: defaults.integer(forKey: Self.mouseDiagnosticsKey),
                                    asyncMetalPresentation: defaults.bool(forKey: Self.asyncMetalPresentationKey))
@@ -467,6 +471,14 @@ struct PairingRequest: Identifiable {
             case "windowRestored":
                 if let frame = self.reportedFrame(event) { self.sharedFrame = frame }
                 self.fadeOutLibrary()
+            case "windowModeAtClose":
+                // Keep the window mode the stream ended in (fullscreen vs windowed)
+                // for the next stream, unless a mode was explicitly chosen for it.
+                guard !self.windowModeChosenThisStream,
+                      let mode = (event["windowMode"] as? NSNumber)?.intValue, (0...2).contains(mode),
+                      mode != (self.values["windowMode"] as? NSNumber)?.intValue else { break }
+                self.set("windowMode", mode)
+                self.menuState.nextMode = [1: 2, 0: 1, 2: 0][mode] ?? self.menuState.nextMode
             case "windowClosed":
                 self.clearMenuRequests()
                 self.streamWindowExists = false; self.menuState = NativeMenuState()
@@ -539,6 +551,7 @@ struct PairingRequest: Identifiable {
         if (204...206).contains(action) {
             guard streamWindowExists else { return }
             menuState.nextMode = action - 204
+            windowModeChosenThisStream = true
             // Discovery remains responsive while polling is paused. Save through
             // its normal validated transaction; the streaming helper has its own
             // preference snapshot, so this takes effect only on the next launch.

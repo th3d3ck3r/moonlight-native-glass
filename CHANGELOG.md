@@ -4,6 +4,7 @@
 
 - 🪟 The library and the stream share one window. Starting a stream, the connection screen opens exactly where the library was and crossfades in while the library fades out; the stream keeps that frame (the video is scaled to fit, with black bars if the shapes differ). When the stream ends, the library crossfades back in at the stream window's position. **Open Library** during a stream and the close button swap the two in place, and **Restore Stream Window** swaps back. Fullscreen still uses macOS's own Space transition. Crossfades become instant swaps when **Reduce Motion** is on.
 - 🔀 **Switch Host** in the menu bar icon's menu ends the current stream (leaving its game running) and shows the library in the same place with the other computer selected.
+- 🖥️ The next stream starts in the window mode the last one ended in: switch a stream to windowed (or back to fullscreen) with the hotkey or the green button, disconnect, and the next stream keeps it. Choosing **Window Mode (Next Stream)** during a stream still takes priority.
 - 🐛 Fix the library window staying visible behind the connection window and not returning after a stream: the app forgot the library window when the startup animation finished.
 - Internal build 71.
 
