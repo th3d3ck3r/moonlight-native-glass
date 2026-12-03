@@ -99,6 +99,7 @@ static void connectionAction(int action) { if (connectionCommand) connectionComm
 SDL_Window* nativeConnectionWindow() { return connectionWindowID ? SDL_GetWindowFromID(connectionWindowID) : nullptr; }
 void nativeUpdateConnectionWindow(const char* message, int phase) { if (updateConnection && connectionWindowID) updateConnection(message,phase); }
 void nativeDetachConnectionWindowView() { if (detachConnection) detachConnection(); }
+static void sendWindowEvent(const char* event);
 bool nativeCreateConnectionWindow(const char* host,const char* game,int x,int y,Uint32 flags,const double* frame) {
     if (!connectionLibrary) {
         const char* overridePath = getenv("MOONLIGHT_NATIVE_CONNECTION_LIBRARY");
@@ -115,9 +116,12 @@ bool nativeCreateConnectionWindow(const char* host,const char* game,int x,int y,
     connectionVideoReference = true;
     SDL_GL_SetAttribute(SDL_GL_RED_SIZE,8); SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE,8); SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE,8);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,0); SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,0);
+    // In one-window mode the window starts hidden, so it never flashes at the
+    // default size before taking the library's frame.
+    const Uint32 hidden = frame ? SDL_WINDOW_HIDDEN : 0;
     SDL_Window* window = SDL_CreateWindow(host,x-480,y-320,960,640,
-        SDL_WINDOW_ALLOW_HIGHDPI|SDL_WINDOW_RESIZABLE|flags);
-    if (!window && flags) window = SDL_CreateWindow(host,x-480,y-320,960,640,SDL_WINDOW_ALLOW_HIGHDPI|SDL_WINDOW_RESIZABLE);
+        SDL_WINDOW_ALLOW_HIGHDPI|SDL_WINDOW_RESIZABLE|hidden|flags);
+    if (!window && flags) window = SDL_CreateWindow(host,x-480,y-320,960,640,SDL_WINDOW_ALLOW_HIGHDPI|SDL_WINDOW_RESIZABLE|hidden);
     NSWindow* cocoa = nativeSDLWindow(window);
     if (!cocoa) { if (window) SDL_DestroyWindow(window); SDL_QuitSubSystem(SDL_INIT_VIDEO); connectionVideoReference=false; return false; }
     connectionWindowID = SDL_GetWindowID(window);
@@ -137,11 +141,17 @@ bool nativeCreateConnectionWindow(const char* host,const char* game,int x,int y,
     if (fade) cocoa.alphaValue = 0;
     attachConnection(cocoa,host,game,connectionAction);
     [NSApp activateIgnoringOtherApps:YES];
+    if (hidden) SDL_ShowWindow(window);
     [cocoa makeKeyAndOrderFront:nil];
-    // Crossfade with the library, which fades out at the same time.
-    if (fade) [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
-        context.duration = MLWindowSwapDuration; cocoa.animator.alphaValue = 1;
-    } completionHandler:nil];
+    // The library stays fully visible underneath while this fades in over it;
+    // once this window is opaque the library is hidden (connectionWindowShown).
+    if (fade) {
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
+            context.duration = MLWindowSwapDuration; cocoa.animator.alphaValue = 1;
+        } completionHandler:^{ sendWindowEvent("connectionWindowShown"); }];
+    } else if (hidden) {
+        sendWindowEvent("connectionWindowShown");
+    }
     return true;
 }
 void nativeRestoreConnectionWindow() {

@@ -421,7 +421,20 @@ struct PairingRequest: Identifiable {
             case "stage":
                 self.status = event["message"] as? String ?? "Starting stream…"
                 if self.connectionJourney?.phase == .connecting { self.connectionJourney?.detail = self.status }
-            case "connectionWindowOpened": self.fadeOutLibrary()
+            case "connectionWindowOpened":
+                // One-window mode: the connection screen fades in over the
+                // library, which hides once it is covered (connectionWindowShown).
+                if self.sharedFrame == nil { self.fadeOutLibrary() }
+                else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                        guard let self, self.stream === helper, self.connectionJourney != nil else { return }
+                        self.libraryWindow?.orderOut(nil) // fallback if the shown event never arrives
+                    }
+                }
+            case "connectionWindowShown":
+                self.librarySwap &+= 1
+                self.libraryWindow?.orderOut(nil)
+                self.libraryWindow?.alphaValue = 1
             case "connectionCancelled":
                 self.connectionJourney = nil
                 try? helper?.stopGracefully(["command":"cancelStream"])
