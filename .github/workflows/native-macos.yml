@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        architecture: [arm64, x86_64, universal]
+        architecture: [arm64]  # Apple Silicon only
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -97,17 +97,17 @@ jobs:
           xcrun swiftc -swift-version 5 -parse-as-library macos-native/Sources/EngineProtocol.swift tests/native/EngineProtocolTests.swift -o build/engine-protocol-tests
           build/engine-protocol-tests
       - name: Test frontend engine failure recovery
-        if: matrix.architecture == 'universal'
+        if: matrix.architecture == 'arm64'
         run: |
           xcrun swiftc -swift-version 5 -parse-as-library macos-native/Sources/EngineProtocol.swift macos-native/Sources/EngineStore.swift tests/native/EngineStoreTests.swift -o build/engine-store-tests
           build/engine-store-tests
       - name: Test native startup animation and window chrome recovery
-        if: matrix.architecture == 'universal'
+        if: matrix.architecture == 'arm64'
         run: |
           xcrun swiftc -swift-version 5 -parse-as-library macos-native/Sources/NativeCrimsonTheme.swift macos-native/Sources/NativeBootPresentation.swift tests/native/BootPlaybackTests.swift -o build/boot-playback-tests
           build/boot-playback-tests "$PWD/macos-native/Resources/boot-moon.png"
       - name: Test Apollo inside the actual stream window
-        if: matrix.architecture == 'universal'
+        if: matrix.architecture == 'arm64'
         run: |
           python3 setup-deps.py
           python3 scripts/build-connection-view.py build/libMoonlightLGConnection.dylib arm64
@@ -115,7 +115,7 @@ jobs:
           (cd build/connection-window-qt && qmake ../../tests/native/ConnectionWindowTests.pro QMAKE_APPLE_DEVICE_ARCHS=arm64 && make -j4)
           MOONLIGHT_NATIVE_CONNECTION_LIBRARY="$PWD/build/libMoonlightLGConnection.dylib" build/connection-window-qt/connection-window-tests build/connection-window-previews
       - name: Test recording plugin and decode recorded files
-        if: matrix.architecture == 'universal'
+        if: matrix.architecture == 'arm64'
         run: |
           python3 scripts/build-recorder-plugin.py build/libMoonlightLGRecorder.dylib arm64
           xcrun clang++ -std=c++17 -pthread tests/native/RecorderCoreTests.cpp -o build/recorder-core-tests
@@ -126,7 +126,7 @@ jobs:
             -Wl,-rpath,"$PWD/libs/mac/lib" -o build/recorder-tests
           DYLD_LIBRARY_PATH="$PWD/libs/mac/lib" build/recorder-tests "$PWD/build/libMoonlightLGRecorder.dylib" "$PWD/build/recording-fixtures"
       - name: Test native overlays and capture composited previews
-        if: matrix.architecture == 'universal'
+        if: matrix.architecture == 'arm64'
         run: |
           python3 setup-deps.py
           mkdir -p build/overlay-previews
@@ -136,7 +136,7 @@ jobs:
             -Wl,-rpath,"$PWD/libs/mac/lib" -o build/overlay-tests
           build/overlay-tests build/overlay-previews
       - name: Test fullscreen startup, Metal presentation and captured hide/restore
-        if: matrix.architecture == 'universal'
+        if: matrix.architecture == 'arm64'
         run: |
           xcrun clang++ -std=c++17 -fno-objc-arc -I libs/mac/include/SDL2 -I app/native \
             app/native/nativeapplication.mm app/native/nativeoverlay.mm app/native/nativetitlebar.mm tests/native/FullscreenWindowTests.mm \
@@ -145,7 +145,7 @@ jobs:
           build/fullscreen-window-tests 0 build/fullscreen-previews/fullscreen
           build/fullscreen-window-tests 1 build/fullscreen-previews/borderless
       - name: Test actual SDL stream window hide and restore
-        if: matrix.architecture == 'universal'
+        if: matrix.architecture == 'arm64'
         run: |
           python3 tests/native/extract_native_focus_methods.py
           xcrun clang++ -std=c++17 -fno-objc-arc -I libs/mac/include/SDL2 -I app/native -I build \
@@ -154,7 +154,7 @@ jobs:
             -Wl,-rpath,"$PWD/libs/mac/lib" -o build/stream-window-tests
           python3 tests/native/run_window_probe.py build/stream-window-tests
       - name: Audit native window and input lifetime with sanitizers
-        if: matrix.architecture == 'universal'
+        if: matrix.architecture == 'arm64'
         run: |
           xcrun clang++ -std=c++17 -fno-objc-arc -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all \
             -I libs/mac/include/SDL2 -I app/native -I build \
@@ -163,7 +163,7 @@ jobs:
             -Wl,-rpath,"$PWD/libs/mac/lib" -o build/stream-window-sanitizer-tests
           ASAN_OPTIONS=detect_leaks=0 build/stream-window-sanitizer-tests
       - uses: actions/upload-artifact@v6
-        if: always() && matrix.architecture == 'universal'
+        if: always() && matrix.architecture == 'arm64'
         with:
           name: Native-Fullscreen-Previews
           path: |
@@ -171,7 +171,7 @@ jobs:
             build/window-probe-sample.txt
           if-no-files-found: warn
       - uses: actions/upload-artifact@v6
-        if: matrix.architecture == 'universal'
+        if: matrix.architecture == 'arm64'
         with:
           name: Native-Stream-Overlay-Previews
           path: |
@@ -190,10 +190,8 @@ jobs:
           path: build/frontend-launch-captures/*
           if-no-files-found: warn
       - name: Verify packaged stream window opens before connecting
-        if: matrix.architecture != 'x86_64'
         run: python3 tests/native/connection_window_bridge.py 'build/native-${{ matrix.architecture }}/MoonlightLG.app/Contents/Helpers/MoonlightLGEngine.app/Contents/MacOS/Moonlight'
       - name: Test real engine bridge and persistence
-        if: matrix.architecture != 'x86_64'
         env:
           MOONLIGHT_NATIVE_DIAGNOSTIC_DYLIB: ${{ github.workspace }}/build/helper-backtrace.dylib
           MOONLIGHT_NATIVE_SHUTDOWN_CYCLES: '100'
@@ -209,12 +207,12 @@ jobs:
           path: ~/Library/Logs/DiagnosticReports/*Moonlight*.ips
           if-no-files-found: warn
       - name: Test actual menu bar icon state
-        if: matrix.architecture == 'universal'
+        if: matrix.architecture == 'arm64'
         run: |
           xcrun swiftc -swift-version 5 -parse-as-library macos-native/Sources/EngineProtocol.swift macos-native/Sources/NativeCrimsonTheme.swift macos-native/Sources/NativeStatusMenu.swift tests/native/StatusIconTests.swift -o build/status-icon-tests
           build/status-icon-tests macos-native/Resources build/status-icon-previews
       - uses: actions/upload-artifact@v6
-        if: matrix.architecture == 'universal'
+        if: matrix.architecture == 'arm64'
         with:
           name: Native-Status-Icon-Previews
           path: build/status-icon-previews/*.png

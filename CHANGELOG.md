@@ -7,6 +7,7 @@
 - 🎬 Original Stream Quality recordings are re-saved as soon as recording stops, with a keyframe every 2 seconds, so long recordings seek quickly. While the stream is still running the re-save is paced to at most twice real time at background priority; after you disconnect it runs at full speed. The original file is replaced only after the new one is verified. **Settings → Recording → Make Recordings Seekable** (on by default).
 - 🛠️ `Build MoonlightLG.command` builds the app locally with only Apple's Command Line Tools (no Xcode): it checks the tools, SDK and disk space, installs Qt 6.11.2 into the project folder on first run, uses the bundled Moonlight dependencies and writes a log. Without Xcode's Metal/asset compilers, the verified compiled shaders and artwork in `prebuilt/visual-resources` are used.
 - 🧹 Remove the unused `nativeOverlayControlsEnabled`, the upstream Linux/Windows/Steam Link workflows, and point the remaining workflows at `main`. Old audit and plan notes moved to `docs/archive`.
+- 🍎 Apple Silicon only: builds, CI and the Xcode project produce arm64 only. Intel and universal builds are removed, which roughly halves GitHub build time.
 - Internal build 69.
 
 ## 🌙 1.3.10.3 — Stream responsiveness

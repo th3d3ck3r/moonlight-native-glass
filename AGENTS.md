@@ -48,8 +48,8 @@ required macOS/Xcode validation before delivering packages. Preserve the existin
 stream-owned dialog, safe disconnect/E cleanup, title-bar/fullscreen behavior,
 input confinement and finite startup lifecycle. Avoid unrelated streaming-core,
 networking, decoder or settings changes. Existing streaming-boundary hashes may
-change only for reviewed native UI/action hooks. Report physical-host/Intel limits
-honestly; CI cross-builds Intel on Apple Silicon.
+change only for reviewed native UI/action hooks. Report physical-host limits
+honestly. MoonlightLG supports Apple Silicon (arm64) only; CI builds arm64 only.
 
 
 ## Publication

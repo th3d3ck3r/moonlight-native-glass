@@ -138,8 +138,6 @@ git clone --recurse-submodules --branch moonlightlg-v1.3.10.3 https://github.com
 cd moonlight-native-glass
 git checkout 81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd
 bash scripts/build-native-macos.sh arm64
-# Intel:     bash scripts/build-native-macos.sh x86_64
-# Universal: bash scripts/build-native-macos.sh universal
 ```
 
 Open **MoonlightLG.xcodeproj** for the main app, Startup Preview, and UI Preview schemes. The app and corresponding source archive were built from commit `81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd`. The release tag points to this exact source commit. Development happens on `main`; each release is a tag.

@@ -56,13 +56,13 @@ jobs:
       - name: Build the full app from a fresh checkout
         if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[ui probe]')
         run: |
-          xcodebuild -project MoonlightLG.xcodeproj -scheme 'MoonlightLG' -configuration Debug -destination 'platform=macOS' -derivedDataPath build/xcode-main ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO build
+          xcodebuild -project MoonlightLG.xcodeproj -scheme 'MoonlightLG' -configuration Debug -destination 'platform=macOS' -derivedDataPath build/xcode-main ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build
           codesign --verify --deep --strict --verbose=2 build/xcode-main/Build/Products/Debug/MoonlightLG.app
-          python3 tests/native/check_bundle.py build/xcode-main/Build/Products/Debug/MoonlightLG.app universal
+          python3 tests/native/check_bundle.py build/xcode-main/Build/Products/Debug/MoonlightLG.app arm64
       - name: Verify incremental full-app build
         if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[ui probe]')
         run: |
-          xcodebuild -project MoonlightLG.xcodeproj -scheme 'MoonlightLG' -configuration Debug -destination 'platform=macOS' -derivedDataPath build/xcode-main ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO build
+          xcodebuild -project MoonlightLG.xcodeproj -scheme 'MoonlightLG' -configuration Debug -destination 'platform=macOS' -derivedDataPath build/xcode-main ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build
       - name: Test the embedded real engine
         if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[ui probe]')
         run: |

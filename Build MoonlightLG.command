@@ -5,8 +5,7 @@
 # tools, downloads a private Python and Qt 6.11.2 into this folder (about
 # 1.5 GB, nothing system-wide), then builds. Later runs reuse everything.
 #
-# Optional argument when run from Terminal: arm64 | x86_64 | universal
-# (default: this Mac's own architecture).
+# MoonlightLG supports Apple Silicon Macs only.
 
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
@@ -54,9 +53,9 @@ MACOS=$(sw_vers -productVersion)
 version_at_least "$MACOS" "15.0" || fail "macOS $MACOS is too old. MoonlightLG needs macOS 15 or later."
 ok "macOS $MACOS"
 
-ARCH="${1:-$(uname -m)}"
-case "$ARCH" in arm64|x86_64|universal) ;; *) fail "Unknown architecture '$ARCH'. Use arm64, x86_64 or universal." ;; esac
-ok "Building for: $ARCH"
+ARCH=arm64
+[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ] || fail "MoonlightLG supports Apple Silicon Macs only (M1 or later)."
+ok "Apple Silicon Mac"
 
 FREE_GB=$(df -g "$ROOT" | awk 'NR==2 {print $4}')
 if [ "${FREE_GB:-0}" -lt "$MIN_FREE_GB" ]; then

@@ -1,14 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 
-# Usage: scripts/build-native-macos.sh arm64|x86_64|universal
+# Usage: scripts/build-native-macos.sh [arm64]   (MoonlightLG supports Apple Silicon only)
 # Keep the original Qt project, dependencies and streaming build flags.
-arch_set=${1:-universal}
+arch_set=${1:-arm64}
 case "$arch_set" in
     arm64) qt_archs="arm64"; native_archs=(arm64) ;;
-    x86_64) qt_archs="x86_64"; native_archs=(x86_64) ;;
-    universal) qt_archs="x86_64 arm64"; native_archs=(x86_64 arm64) ;;
-    *) echo "Expected arm64, x86_64 or universal" >&2; exit 1 ;;
+    *) echo "MoonlightLG builds for Apple Silicon only (arm64)" >&2; exit 1 ;;
 esac
 source_root=$(pwd)
 build_root="$source_root/build/native-$arch_set"
@@ -36,11 +34,7 @@ for cpu in "${native_archs[@]}"; do
 done
 app="$build_root/MoonlightLG.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
-if [ "$arch_set" = universal ]; then
-    lipo -create "$build_root/bin/MoonlightLG-x86_64" "$build_root/bin/MoonlightLG-arm64" -output "$app/Contents/MacOS/MoonlightLG"
-else
-    cp "$build_root/bin/MoonlightLG-$arch_set" "$app/Contents/MacOS/MoonlightLG"
-fi
+cp "$build_root/bin/MoonlightLG-$arch_set" "$app/Contents/MacOS/MoonlightLG"
 cp macos-native/Resources/moonlight.icns "$app/Contents/Resources/moonlight.icns"
 cp macos-native/Resources/crimson-moon.png "$app/Contents/Resources/crimson-moon.png"
 cp macos-native/Resources/crimson-full-moon.png "$app/Contents/Resources/crimson-full-moon.png"

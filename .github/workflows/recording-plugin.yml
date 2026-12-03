@@ -18,11 +18,11 @@ jobs:
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest
-      - name: Build both plugin architectures and test actual movies
+      - name: Build the Apple Silicon plugin and test actual movies
         run: |
           python3 setup-deps.py
           mkdir -p build
-          python3 scripts/build-recorder-plugin.py build/libMoonlightLGRecorder.dylib arm64 x86_64
+          python3 scripts/build-recorder-plugin.py build/libMoonlightLGRecorder.dylib arm64
           xcrun clang++ -std=c++17 -pthread -fsanitize=address,undefined tests/native/RecorderCoreTests.cpp -o build/recorder-core-tests
           build/recorder-core-tests
           xcrun clang++ -std=c++17 -fobjc-arc -I libs/mac/include tests/native/RecorderTests.mm \
