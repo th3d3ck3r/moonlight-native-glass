@@ -145,7 +145,16 @@ struct PairingRequest: Identifiable {
     @Published var warnings: [String] = []
     @Published var selectedID: String?
     weak var settingsWindow: NSWindow?
-    weak var libraryWindow: NSWindow?
+    weak var libraryWindow: NSWindow? {
+        // The library and the stream swap in place with our own crossfade.
+        didSet { libraryWindow?.animationBehavior = .none }
+    }
+    /// Where the one visible window is: the library's frame when a stream
+    /// starts, then the stream window's frame as the helper reports it.
+    private var sharedFrame: NSRect?
+    private var librarySwap = 0
+    /// The computer the current stream belongs to (for Switch Host).
+    @Published private(set) var streamComputerID: String?
     let preview: Bool
     private var channel: EngineChannel?
     private var stream: EngineChannel?
@@ -385,7 +394,7 @@ struct PairingRequest: Identifiable {
     }
     private func runStream(_ computer: Computer, game: Game) {
         guard let executable else { streamActive = false; connectionFailed("The bundled streaming engine is missing."); return }
-        let screen = NSApp.keyWindow?.screen ?? NSScreen.main
+        let screen = libraryWindow?.screen ?? NSApp.keyWindow?.screen ?? NSScreen.main
         let displayID = (screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
         let bounds = CGDisplayBounds(displayID)
         let x = Int(bounds.midX), y = Int(bounds.midY)
@@ -393,7 +402,17 @@ struct PairingRequest: Identifiable {
         streamWindowToken = token
         menuState = NativeMenuState(token: token, nextMode: [1: 2, 0: 1, 2: 0][(values["windowMode"] as? NSNumber)?.intValue ?? 0] ?? 1)
         streamWindowExists = false
-        let helper = EngineChannel(executable: executable, arguments: ["native", "stream", computer.id, String(game.id), String(x), String(y), token, "await-continue", computer.name, game.name],
+        var arguments = ["native", "stream", computer.id, String(game.id), String(x), String(y), token, "await-continue", computer.name, game.name]
+        // One window: the stream opens exactly where the library is.
+        // (A retry keeps the last frame while the library is hidden.)
+        if let library = libraryWindow, library.isVisible, !library.isMiniaturized, !library.styleMask.contains(.fullScreen) {
+            sharedFrame = library.frame
+        }
+        if let frame = sharedFrame {
+            arguments += [frame.origin.x, frame.origin.y, frame.width, frame.height].map { String(format: "%.1f", $0) }
+        }
+        streamComputerID = computer.id
+        let helper = EngineChannel(executable: executable, arguments: arguments,
                                    mouseDiagnostics: defaults.integer(forKey: Self.mouseDiagnosticsKey),
                                    asyncMetalPresentation: defaults.bool(forKey: Self.asyncMetalPresentationKey))
         helper.onEvent = { [weak self, weak helper] event in
@@ -402,11 +421,11 @@ struct PairingRequest: Identifiable {
             case "stage":
                 self.status = event["message"] as? String ?? "Starting stream…"
                 if self.connectionJourney?.phase == .connecting { self.connectionJourney?.detail = self.status }
-            case "connectionWindowOpened": self.libraryWindow?.orderOut(nil)
+            case "connectionWindowOpened": self.fadeOutLibrary()
             case "connectionCancelled":
                 self.connectionJourney = nil
                 try? helper?.stopGracefully(["command":"cancelStream"])
-                self.libraryWindow?.makeKeyAndOrderFront(nil)
+                self.revealLibrary()
             case "connectionRetry": self.retryAfterExit = true
             case "connected":
                 guard self.connectionJourney?.phase == .connecting else { return }
@@ -422,12 +441,25 @@ struct PairingRequest: Identifiable {
                 if self.connectionJourney?.phase == .entering {
                     self.connectionDeadline?.cancel()
                     self.connectionJourney = nil
-                    self.libraryWindow?.orderOut(nil)
+                    self.fadeOutLibrary()
                 }
-            case "windowHidden": self.menuState.visible = false
+            case "windowWillHide":
+                // Show Library / close button: crossfade to the library in place.
+                if let frame = self.reportedFrame(event) { self.sharedFrame = frame }
+                self.revealLibrary()
+            case "windowHidden":
+                self.menuState.visible = false
+                if let frame = self.reportedFrame(event) { self.sharedFrame = frame }
+                if self.libraryWindow?.isVisible != true { self.revealLibrary() }
+            case "windowRestored":
+                if let frame = self.reportedFrame(event) { self.sharedFrame = frame }
+                self.fadeOutLibrary()
             case "windowClosed":
                 self.clearMenuRequests()
                 self.streamWindowExists = false; self.menuState = NativeMenuState()
+                // The stream ended: the library returns where the stream was.
+                if let frame = self.reportedFrame(event) { self.sharedFrame = frame }
+                self.revealLibrary()
             case "menuActionAcknowledged":
                 if let number = event["requestID"] as? NSNumber, let action = event["action"] as? Int {
                     let id = number.uint32Value
@@ -471,11 +503,14 @@ struct PairingRequest: Identifiable {
             if let journey = self.connectionJourney {
                 self.connectionJourney = nil
                 if !self.shuttingDown { self.fail(journey.error ?? "The connection ended before entering the stream.") }
-                self.libraryWindow?.makeKeyAndOrderFront(nil)
+                self.revealLibrary()
             }
             if !self.shuttingDown { self.send("resume") }
             if !self.shuttingDown && !helper.stopRequested && code != 0 && self.message == nil && self.connectionJourney == nil { self.fail("The streaming engine stopped unexpectedly (\(helper.terminationDescription)). Open Engine Logs from the menu bar and save the stream log and macOS crash report.") }
-            if !self.shuttingDown && self.message != nil { self.libraryWindow?.makeKeyAndOrderFront(nil) }
+            if !self.shuttingDown && self.message != nil { self.revealLibrary() }
+            // Whatever ended the helper, never leave the user with no window.
+            if !self.shuttingDown && self.libraryWindow?.isVisible != true { self.revealLibrary() }
+            self.streamComputerID = nil
         }
         stream = helper
         do { try helper.start() } catch {
@@ -513,6 +548,71 @@ struct PairingRequest: Identifiable {
             }
         } catch { fail("Could not send the stream menu command. \(error.localizedDescription)") }
     }
+    // MARK: One window: library and stream swap in place
+
+    private static let swapDuration = 0.25
+    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    private func reportedFrame(_ event: [String: Any]) -> NSRect? {
+        guard let values = event["frame"] as? [NSNumber], values.count == 4 else { return nil }
+        let frame = NSRect(x: values[0].doubleValue, y: values[1].doubleValue,
+                           width: values[2].doubleValue, height: values[3].doubleValue)
+        guard frame.width >= 200, frame.height >= 150,
+              NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) else { return nil }
+        return frame
+    }
+
+    /// Fades the library out while the stream window fades in at the same frame.
+    func fadeOutLibrary() {
+        guard let window = libraryWindow, window.isVisible else { return }
+        librarySwap &+= 1
+        let swap = librarySwap
+        if reduceMotion || window.styleMask.contains(.fullScreen) { window.orderOut(nil); return }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = Self.swapDuration
+            window.animator().alphaValue = 0
+        }, completionHandler: { [weak self, weak window] in
+            Task { @MainActor in
+                guard let window, self?.librarySwap == swap else { return }
+                window.orderOut(nil)
+                window.alphaValue = 1
+            }
+        })
+    }
+
+    /// Shows the library exactly where the stream window is (or was), fading in.
+    func revealLibrary(at frame: NSRect? = nil) {
+        guard let window = libraryWindow, !shuttingDown else { return }
+        librarySwap &+= 1
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        if let frame = frame ?? sharedFrame, !window.styleMask.contains(.fullScreen) {
+            let minimum = window.minSize
+            var target = frame
+            target.size.width = max(target.width, minimum.width)
+            target.size.height = max(target.height, minimum.height)
+            window.setFrame(target, display: false)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        if reduceMotion || (window.isVisible && window.alphaValue >= 1) {
+            window.alphaValue = 1
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        if !window.isVisible { window.alphaValue = 0 }
+        window.makeKeyAndOrderFront(nil)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.swapDuration
+            window.animator().alphaValue = 1
+        }
+    }
+
+    /// Ends the current stream (leaving its game running) and shows the
+    /// library in the same place with another computer selected.
+    func switchHost(to id: String) {
+        selectedID = id
+        if streamWindowExists { menuAction(212) } else { revealLibrary() }
+    }
+
     func restoreStreamWindow() {
         guard connectionJourney == nil else {
             if let stream { try? stream.send(["command":"showConnectionWindow"]) }
@@ -558,7 +658,7 @@ struct PairingRequest: Identifiable {
             // and cancel the stuck helper so the user can actually see/retry.
             self.cancelLaunch()
             self.fail("The stream window did not open. The connection was cancelled; try again.")
-            self.libraryWindow?.makeKeyAndOrderFront(nil)
+            self.revealLibrary()
         }
     }
     func retryConnection() {

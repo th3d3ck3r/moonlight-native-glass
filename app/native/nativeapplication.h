@@ -29,7 +29,10 @@ void nativeSetConnectionWaiting(bool waiting);
 bool nativeConnectionWaiting();
 
 #include <functional>
-bool nativeCreateConnectionWindow(const char* host, const char* game, int x, int y, Uint32 flags);
+// frame: optional Cocoa window frame {x, y, width, height} of the library
+// window. When given, the stream window takes that exact frame, keeps it for
+// the whole stream, and crossfades in instead of appearing at a default size.
+bool nativeCreateConnectionWindow(const char* host, const char* game, int x, int y, Uint32 flags, const double* frame = nullptr);
 SDL_Window* nativeConnectionWindow();
 void nativeResizeAndCenterStreamWindow(SDL_Window* window, int width, int height);
 void nativeUpdateConnectionWindow(const char* message, int phase);

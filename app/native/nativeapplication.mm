@@ -64,8 +64,15 @@ static NSWindow* nativeSDLWindow(SDL_Window* window)
     return SDL_GetWindowWMInfo(window, &info) && info.subsystem == SDL_SYSWM_COCOA ? info.info.cocoa.window : nil;
 }
 
+// The stream window adopted the library window's frame; keep it for the stream.
+static bool connectionFrameAdopted;
+static const NSTimeInterval MLWindowSwapDuration = 0.25;
+static bool nativeReduceMotion() { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion; }
 void nativeResizeAndCenterStreamWindow(SDL_Window* window, int width, int height) {
     NSWindow* owner=nativeSDLWindow(window);
+    // One window: keep the frame the library had. The renderer scales the
+    // video to fit, with black bars when the shapes differ.
+    if (connectionFrameAdopted && owner) return;
     // Keep the display selected by the connection window, even when resizing
     // changes which display contains most of its old off-center rectangle.
     NSScreen* screen=owner.screen ?: NSScreen.mainScreen;
@@ -92,7 +99,7 @@ static void connectionAction(int action) { if (connectionCommand) connectionComm
 SDL_Window* nativeConnectionWindow() { return connectionWindowID ? SDL_GetWindowFromID(connectionWindowID) : nullptr; }
 void nativeUpdateConnectionWindow(const char* message, int phase) { if (updateConnection && connectionWindowID) updateConnection(message,phase); }
 void nativeDetachConnectionWindowView() { if (detachConnection) detachConnection(); }
-bool nativeCreateConnectionWindow(const char* host,const char* game,int x,int y,Uint32 flags) {
+bool nativeCreateConnectionWindow(const char* host,const char* game,int x,int y,Uint32 flags,const double* frame) {
     if (!connectionLibrary) {
         const char* overridePath = getenv("MOONLIGHT_NATIVE_CONNECTION_LIBRARY");
         NSString* path = overridePath ? [NSString stringWithUTF8String:overridePath] :
@@ -114,9 +121,27 @@ bool nativeCreateConnectionWindow(const char* host,const char* game,int x,int y,
     NSWindow* cocoa = nativeSDLWindow(window);
     if (!cocoa) { if (window) SDL_DestroyWindow(window); SDL_QuitSubSystem(SDL_INIT_VIDEO); connectionVideoReference=false; return false; }
     connectionWindowID = SDL_GetWindowID(window);
+    // No default zoom-in: the window replaces the library in place.
+    cocoa.animationBehavior = NSWindowAnimationBehaviorNone;
+    bool fade = false;
+    if (frame && frame[2] >= 200 && frame[3] >= 150) {
+        const NSRect target = NSMakeRect(frame[0], frame[1], frame[2], frame[3]);
+        for (NSScreen* screen in NSScreen.screens) {
+            if (!NSIntersectsRect(screen.visibleFrame, target)) continue;
+            [cocoa setFrame:target display:NO];
+            connectionFrameAdopted = true;
+            fade = !nativeReduceMotion();
+            break;
+        }
+    }
+    if (fade) cocoa.alphaValue = 0;
     attachConnection(cocoa,host,game,connectionAction);
     [NSApp activateIgnoringOtherApps:YES];
     [cocoa makeKeyAndOrderFront:nil];
+    // Crossfade with the library, which fades out at the same time.
+    if (fade) [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
+        context.duration = MLWindowSwapDuration; cocoa.animator.alphaValue = 1;
+    } completionHandler:nil];
     return true;
 }
 void nativeRestoreConnectionWindow() {
@@ -152,6 +177,7 @@ void nativeEndConnectionWindow() {
     if (window) SDL_DestroyWindow(window);
     if (connectionVideoReference) SDL_QuitSubSystem(SDL_INIT_VIDEO);
     connectionVideoReference = false;
+    connectionFrameAdopted = false;
     connectionCommand = {};
 }
 
@@ -159,6 +185,16 @@ static void sendWindowEvent(const char* event)
 {
     // Lifecycle only, on the main thread; no frame callbacks or polling.
     std::fprintf(stdout, "{\"event\":\"%s\"}\n", event);
+    std::fflush(stdout);
+}
+// The same lifecycle event plus the window's Cocoa frame, so the library can
+// appear exactly where the stream window is. Fullscreen frames are omitted.
+static void sendWindowFrameEvent(const char* event, NSWindow* window)
+{
+    if (!window || (window.styleMask & NSWindowStyleMaskFullScreen)) { sendWindowEvent(event); return; }
+    const NSRect frame = window.frame;
+    std::fprintf(stdout, "{\"event\":\"%s\",\"frame\":[%.1f,%.1f,%.1f,%.1f]}\n", event,
+                 frame.origin.x, frame.origin.y, frame.size.width, frame.size.height);
     std::fflush(stdout);
 }
 
@@ -196,6 +232,25 @@ static bool hideStreamWindow(SDL_Window* window)
     if (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) return true;
     cancelDisconnectConfirmation(true);
     const Uint32 fullscreen = SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+    if (connectionFrameAdopted && !fullscreen && !nativeReduceMotion()) {
+        // One-window mode: the library fades in at this frame while this fades out.
+        sendWindowFrameEvent("windowWillHide", nativeWindow);
+        delegate.changingVisibility = YES;
+        const Uint32 windowID = SDL_GetWindowID(window);
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
+            context.duration = MLWindowSwapDuration; nativeWindow.animator.alphaValue = 0;
+        } completionHandler:^{
+            delegate.changingVisibility = NO;
+            SDL_Window* current = SDL_GetWindowFromID(windowID);
+            if (current && nativeSDLWindow(current) == nativeWindow && nativeWindow.delegate == delegate) {
+                delegate.hiddenFullscreenFlags = 0;
+                SDL_HideWindow(current);
+                sendWindowEvent("windowHidden");
+            }
+            nativeWindow.alphaValue = 1;
+        }];
+        return true;
+    }
     delegate.changingVisibility = YES;
     if (fullscreen) nativeTitlebarSetWindowTransition(true);
     // SDL3 (through sdl2-compat) hides a fullscreen Cocoa window without leaving
@@ -211,7 +266,7 @@ static bool hideStreamWindow(SDL_Window* window)
     SDL_HideWindow(window);
     delegate.changingVisibility = NO;
     if (fullscreen) nativeTitlebarSetWindowTransition(false);
-    sendWindowEvent("windowHidden");
+    sendWindowFrameEvent("windowHidden", nativeWindow);
     return true;
 }
 
@@ -241,7 +296,7 @@ static bool hideStreamWindow(SDL_Window* window)
     cancelDisconnectConfirmation(false);
     nativeOverlayDetach();
     self.windowID = 0;
-    sendWindowEvent("windowClosed");
+    sendWindowFrameEvent("windowClosed", notification.object);
     if ([self.original respondsToSelector:_cmd]) [self.original windowWillClose:notification];
 }
 - (void)dealloc { [_original release]; [super dealloc]; }
@@ -436,6 +491,10 @@ bool nativeStartStreamMenuCommands(int fd) {
     self.windowDelegate.changingVisibility = YES;
     const bool restoringFullscreen = self.windowDelegate.hiddenFullscreenFlags != 0;
     if (restoringFullscreen) nativeTitlebarSetWindowTransition(true);
+    // Windowed restore crossfades with the library, which fades out on
+    // windowRestored. Fullscreen keeps macOS's own Space transition.
+    const bool fade = connectionFrameAdopted && !restoringFullscreen && !nativeReduceMotion() && (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN);
+    if (fade) nativeWindow.alphaValue = 0;
     [NSApp activateIgnoringOtherApps:YES];
     SDL_ShowWindow(window);
     if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(window);
@@ -446,6 +505,11 @@ bool nativeStartStreamMenuCommands(int fd) {
     }
     SDL_RaiseWindow(window);
     [nativeWindow makeKeyAndOrderFront:nil];
+    sendWindowFrameEvent("windowRestored", nativeWindow);
+    if (fade) [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
+        context.duration = MLWindowSwapDuration; nativeWindow.animator.alphaValue = 1;
+    } completionHandler:nil];
+    else nativeWindow.alphaValue = 1;
     self.windowDelegate.changingVisibility = NO;
     if (restoringFullscreen) nativeTitlebarSetWindowTransition(false);
 }
@@ -464,7 +528,7 @@ bool nativeStartStreamMenuCommands(int fd) {
         SDL_Window* window = SDL_GetWindowFromID(self.windowDelegate.windowID);
         NSWindow* nativeWindow = nativeSDLWindow(window);
         if (nativeWindow.delegate == self.windowDelegate) nativeWindow.delegate = self.windowDelegate.original;
-        if (nativeWindow) sendWindowEvent("windowClosed");
+        if (nativeWindow) sendWindowFrameEvent("windowClosed", nativeWindow);
     }
     self.windowDelegate = nil;
 }

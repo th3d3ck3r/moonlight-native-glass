@@ -77,7 +77,8 @@ final class NativeAppDelegate: NSObject, NSApplicationDelegate {
                         ], artState: .booting, bootStartedAt: boot.startedAt).frame(width: 0, height: 0))
                         .toolbarBackground(.hidden, for: .windowToolbar)
                         .background(NativeWindowAccessor { window in
-                            store.libraryWindow = window
+                            // A removed view reports nil; never forget the library window.
+                            if let window { store.libraryWindow = window }
                             window?.identifier = NSUserInterfaceItemIdentifier("native-library")
                             window?.setAccessibilityIdentifier("native-library")
                             boot.watchWindow(window)
@@ -145,6 +146,8 @@ private struct NativeStatusActions: View {
                 RecordingSeekOptimizer.shared.resume()
             }
             let openLibrary: () -> Void = {
+                    // One window: during a visible stream, swap to the library in place.
+                    if store.streamWindowExists && store.menuState.visible { store.menuAction(200); return }
                     openWindow(id: "library")
                     if let window = store.libraryWindow {
                         if window.isMiniaturized { window.deminiaturize(nil) }
@@ -156,6 +159,11 @@ private struct NativeStatusActions: View {
                 if store.streamWindowExists || store.connectionJourney != nil { store.restoreStreamWindow() } else { openLibrary() }
             }
             delegate.statusMenu?.library = openLibrary
+            delegate.statusMenu?.hosts = {
+                store.computers.filter { $0.online && $0.paired && !$0.unknown && $0.id != store.streamComputerID }
+                    .map { (id: $0.id, name: $0.name) }
+            }
+            delegate.statusMenu?.switchHost = { store.switchHost(to: $0) }
             delegate.statusMenu?.perform = { store.menuAction($0) }
             delegate.statusMenu?.about = { showNativeAboutPanel() }
             delegate.openPrimaryWindow = openPrimaryWindow

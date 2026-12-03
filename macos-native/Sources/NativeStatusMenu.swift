@@ -7,6 +7,9 @@ import Combine
     var settings: (() -> Void)?
     var controls: (() -> Void)?
     var library: (() -> Void)?
+    /// Other computers that can be switched to (id, name).
+    var hosts: (() -> [(id: String, name: String)])?
+    var switchHost: ((String) -> Void)?
     var perform: ((Int) -> Void)?
     var state = NativeMenuState() {
         didSet {
@@ -113,12 +116,23 @@ import Combine
             item.target = self; item.tag = 204 + index; item.state = state.nextMode == index && state.exists ? .on : .off
             item.isEnabled = state.exists; modes.addItem(item)
         }
-        let mode = NSMenuItem(title: "Window Mode (Next Stream)", action: nil, keyEquivalent: ""); mode.submenu = modes; mode.isEnabled = state.exists; menu.addItem(mode)
+        let mode = NSMenuItem(title: "Window Mode (Next Stream)", action: nil, keyEquivalent: ""); mode.submenu = modes; mode.isEnabled = state.exists; mode.tag = Self.windowModeTag; menu.addItem(mode)
         entry(state.muted ? "Unmute Stream Audio" : "Mute Stream Audio", 207, state.exists)
         let recording = UserDefaults(suiteName: "com.moonlight-stream.NativeGlass.Recording")!
         entry("Record / Stop", 217, state.exists && state.token?.isEmpty == false && recording.bool(forKey: "enabled"))
         entry("Save Instant Replay", 219, state.exists && state.token?.isEmpty == false && recording.bool(forKey: "enabled") && recording.bool(forKey: "replay"))
         menu.addItem(.separator())
+        // Switch Host: disconnect (leaving the game running) and show the
+        // library in the same place with the other computer selected.
+        let others = hosts?() ?? []
+        let switchMenu = NSMenu(); switchMenu.autoenablesItems = false
+        for host in others {
+            let item = NSMenuItem(title: host.name, action: #selector(switchHostAction(_:)), keyEquivalent: "")
+            item.target = self; item.representedObject = host.id; switchMenu.addItem(item)
+        }
+        let switchItem = NSMenuItem(title: "Switch Host", action: nil, keyEquivalent: "")
+        switchItem.submenu = switchMenu; switchItem.isEnabled = state.exists && !others.isEmpty; switchItem.tag = Self.switchHostTag
+        menu.addItem(switchItem)
         entry("Disconnect", 212, state.exists)
         entry("Disconnect and Exit Host Game…", 209, state.exists)
         menu.addItem(.separator())
@@ -131,6 +145,7 @@ import Combine
         for (item, updated) in zip(menu.items, fresh.items) {
             guard !item.isSeparatorItem else { continue }
             item.title = updated.title; item.tag = updated.tag; item.isEnabled = updated.isEnabled
+            if item.tag == Self.switchHostTag { let hosts = updated.submenu; updated.submenu = nil; item.submenu = hosts; continue }
             if let submenu = item.submenu {
                 for mode in submenu.items { mode.isEnabled = state.exists; mode.state = state.exists && mode.tag == 204 + state.nextMode ? .on : .off }
             }
@@ -166,5 +181,12 @@ import Combine
         default: if state.exists { perform?(tag) }
         }
     }
+    @objc func switchHostAction(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        restoreInputAfterMenu = false
+        switchHost?(id)
+    }
+    private static let windowModeTag = -100
+    private static let switchHostTag = -101
     var about: (() -> Void)?
 }

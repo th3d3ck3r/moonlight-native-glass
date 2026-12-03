@@ -114,7 +114,7 @@ struct LibraryView: View {
         .sheet(item: $store.pairing) { request in PairingSheet(request: request).crimsonGlassTheme().interactiveDismissDisabled() }
         .sheet(item: $details) { ComputerDetailsSheet(computer: $0).crimsonGlassTheme() }
         .sheet(item: $rename) { RenameComputerSheet(store: store, computer: $0).crimsonGlassTheme() }
-        .background(NativeWindowAccessor { store.libraryWindow = $0; $0?.identifier = NSUserInterfaceItemIdentifier("native-library"); $0?.setAccessibilityIdentifier("native-library")
+        .background(NativeWindowAccessor { if let window = $0 { store.libraryWindow = window }; $0?.identifier = NSUserInterfaceItemIdentifier("native-library"); $0?.setAccessibilityIdentifier("native-library")
             reportWindow?($0)
             if store.preview && sizesPreviewWindow { let compact = CommandLine.arguments.contains("--compact"); $0?.setContentSize(NSSize(width: compact ? 680 : 1080, height: compact ? 460 : 720)) } }.frame(width: 0, height: 0))
         .alert(item: Binding(get: { store.message?.settingsScene == false ? store.message : nil }, set: { store.message = $0 })) { message in Alert(title: Text(message.title), message: Text(message.detail), dismissButton: .default(Text("OK"))) }

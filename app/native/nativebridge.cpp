@@ -405,7 +405,7 @@ bool NativeBridge::setPreferences(const QJsonObject& values) {
 }
 
 void NativeBridge::startStream(const QStringList& args) {
-    if ((args.size() != 8 && ((args.size() != 9 && args.size() != 11) || args[8] != "await-continue")) || args[3].isEmpty() || args[4].isEmpty() || !QRegularExpression("^[0-9A-Fa-f-]{36}$").match(args[7]).hasMatch()) { error("Invalid native stream arguments."); QCoreApplication::exit(1); return; }
+    if ((args.size() != 8 && ((args.size() != 9 && args.size() != 11 && args.size() != 15) || args[8] != "await-continue")) || args[3].isEmpty() || args[4].isEmpty() || !QRegularExpression("^[0-9A-Fa-f-]{36}$").match(args[7]).hasMatch()) { error("Invalid native stream arguments."); QCoreApplication::exit(1); return; }
     bool xValid, yValid, appValid;
     const int appId = args[4].toInt(&appValid);
     const int x = args[5].toInt(&xValid), y = args[6].toInt(&yValid);
@@ -432,9 +432,13 @@ void NativeBridge::startStream(const QStringList& args) {
             else if (action == 4) command({{"command","confirmQuit"}});
             else if (action == 3 && !Session::get()) { send({{"event","connectionRetry"}}); QCoreApplication::quit(); }
         });
-        const QString host = args.size() == 11 ? args[9] : args[3];
-        const QString game = args.size() == 11 ? args[10] : "Game " + args[4];
-        if (!nativeCreateConnectionWindow(host.toUtf8().constData(),game.toUtf8().constData(),x,y,StreamUtils::getPlatformWindowFlags())) {
+        const QString host = args.size() >= 11 ? args[9] : args[3];
+        const QString game = args.size() >= 11 ? args[10] : "Game " + args[4];
+        // Optional library window frame: the stream opens in its place.
+        double frame[4] = {};
+        bool frameValid = args.size() == 15;
+        for (int i = 0; frameValid && i < 4; ++i) frame[i] = args[11 + i].toDouble(&frameValid);
+        if (!nativeCreateConnectionWindow(host.toUtf8().constData(),game.toUtf8().constData(),x,y,StreamUtils::getPlatformWindowFlags(),frameValid ? frame : nullptr)) {
             error("Could not open the stream connection window."); QCoreApplication::exit(1); return;
         }
         send({{"event","connectionWindowOpened"}});

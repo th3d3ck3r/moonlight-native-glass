@@ -1,5 +1,12 @@
 # MoonlightLG changelog
 
+## 🌙 1.3.12.0U — One window
+
+- 🪟 The library and the stream share one window. Starting a stream, the connection screen opens exactly where the library was and crossfades in while the library fades out; the stream keeps that frame (the video is scaled to fit, with black bars if the shapes differ). When the stream ends, the library crossfades back in at the stream window's position. **Open Library** during a stream and the close button swap the two in place, and **Restore Stream Window** swaps back. Fullscreen still uses macOS's own Space transition. Crossfades become instant swaps when **Reduce Motion** is on.
+- 🔀 **Switch Host** in the menu bar icon's menu ends the current stream (leaving its game running) and shows the library in the same place with the other computer selected.
+- 🐛 Fix the library window staying visible behind the connection window and not returning after a stream: the app forgot the library window when the startup animation finished.
+- Internal build 71.
+
 ## 🌙 1.3.11.0 — Smoother overlays, seekable recordings, local builds
 
 - ⚡ Stream overlays (statistics, status, controls, hardware monitor, stream title bar) use solid surfaces by default. Blur and Liquid Glass over live video were re-rendered for every frame and could cause stutter while an overlay was open. **Settings → Overlay → Glass Effects Over the Stream** restores glass.
