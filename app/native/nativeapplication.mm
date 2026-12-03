@@ -509,7 +509,6 @@ bool nativeStartStreamMenuCommands(int fd) {
     if (fade) [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
         context.duration = MLWindowSwapDuration; nativeWindow.animator.alphaValue = 1;
     } completionHandler:nil];
-    else nativeWindow.alphaValue = 1;
     self.windowDelegate.changingVisibility = NO;
     if (restoringFullscreen) nativeTitlebarSetWindowTransition(false);
 }
