@@ -13,7 +13,7 @@
     <key>CFBundleShortVersionString</key><string>1.3.12</string>
     <key>MoonlightLGVersion</key><string>1.3.12.0</string>
     <key>MoonlightLGReleaseChannel</key><string>U</string>
-    <key>CFBundleVersion</key><string>71</string>
+    <key>CFBundleVersion</key><string>72</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>

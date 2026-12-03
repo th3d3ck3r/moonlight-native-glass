@@ -6,7 +6,8 @@
 - 🔀 **Switch Host** in the menu bar icon's menu ends the current stream (leaving its game running) and shows the library in the same place with the other computer selected.
 - 🖥️ The next stream starts in the window mode the last one ended in: switch a stream to windowed (or back to fullscreen) with the hotkey or the green button, disconnect, and the next stream keeps it. Choosing **Window Mode (Next Stream)** during a stream still takes priority.
 - 🐛 Fix the library window staying visible behind the connection window and not returning after a stream: the app forgot the library window when the startup animation finished.
-- Internal build 71.
+- 🛠️ Builds with newer Swift compilers (macOS 27 SDK): the library view is split into smaller pieces, and bundle architecture checks no longer depend on `lipo`.
+- Internal build 72 (build 71 was the first 1.3.12.0U test build).
 
 ## 🌙 1.3.11.0 — Smoother overlays, seekable recordings, local builds
 
