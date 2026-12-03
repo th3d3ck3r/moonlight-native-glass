@@ -1,8 +1,18 @@
 import AppKit
 import SwiftUI
 
+/// Library display preferences (app defaults). Keep in step with the Library pane in Settings.
+enum LibraryPreferences {
+    static let cardSize = "libraryCardSize"   // "small", "medium" (default), "large"
+    static let sort = "libraryGameSort"       // "host" (host order, default), "name", "recent"
+    static let favorites = "libraryFavorites" // "computerID/appID" lines
+    static let launchHost = "libraryLaunchHost" // "last" (default) or a computer id
+    static let keys = [cardSize, sort, launchHost]
+    static func cardWidth(_ size: String) -> CGFloat { size == "small" ? 120 : (size == "large" ? 190 : 150) }
+    static func favoriteKey(_ computer: String, _ game: Int) -> String { "\(computer)/\(game)" }
+}
+
 struct LibraryView: View {
-    @Environment(\.controlActiveState) private var activeState
     @Environment(\.crimsonGlassEnabled) private var crimson
     @ObservedObject var store: EngineStore
     var interactive = true
@@ -20,9 +30,43 @@ struct LibraryView: View {
     @FocusState private var focusedGame: Int?
     @StateObject private var controller = NativeControllerNavigation()
     @State private var columnCount = 4
+    @AppStorage(LibraryPreferences.cardSize) private var cardSize = "medium"
+    @AppStorage(LibraryPreferences.sort) private var gameSort = "host"
+    @AppStorage(LibraryPreferences.favorites) private var favoritesText = ""
 
+    private var favorites: Set<String> { Set(favoritesText.split(separator: "\n").map(String.init)) }
+    private func isFavorite(_ computer: Computer, _ game: Game) -> Bool {
+        favorites.contains(LibraryPreferences.favoriteKey(computer.id, game.id))
+    }
+    private func toggleFavorite(_ computer: Computer, _ game: Game) {
+        var set = favorites
+        let key = LibraryPreferences.favoriteKey(computer.id, game.id)
+        if set.contains(key) { set.remove(key) } else { set.insert(key) }
+        favoritesText = set.sorted().joined(separator: "\n")
+    }
+    /// Shown games: favorites first, then the chosen order (host order, A–Z or recently played).
     private var games: [Game] {
-        (store.selected?.apps ?? []).filter { (showHidden || !$0.hidden || $0.id == store.selected?.runningApp) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
+        guard let computer = store.selected else { return [] }
+        let shown = computer.apps.filter { (showHidden || !$0.hidden || $0.id == computer.runningApp) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
+        let starred = favorites
+        let played = store.lastPlayed
+        let order = Dictionary(shown.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        return shown.sorted { a, b in
+            let fa = starred.contains(LibraryPreferences.favoriteKey(computer.id, a.id))
+            let fb = starred.contains(LibraryPreferences.favoriteKey(computer.id, b.id))
+            if fa != fb { return fa }
+            switch gameSort {
+            case "name":
+                let names = a.name.localizedStandardCompare(b.name)
+                if names != .orderedSame { return names == .orderedAscending }
+            case "recent":
+                let pa = played[LibraryPreferences.favoriteKey(computer.id, a.id)] ?? 0
+                let pb = played[LibraryPreferences.favoriteKey(computer.id, b.id)] ?? 0
+                if pa != pb { return pa > pb }
+            default: break
+            }
+            return order[a.id, default: 0] < order[b.id, default: 0]
+        }
     }
     private var controlsEnabled: Bool { store.ready && store.connectionJourney == nil && !store.streamActive && store.pairing == nil && !store.addingHost && !store.testingConnection }
 
@@ -148,6 +192,13 @@ struct LibraryView: View {
                 }
                 Menu {
                     Toggle("Show Hidden Games", isOn: $showHidden)
+                    Divider()
+                    Picker("Sort Games", selection: $gameSort) {
+                        Text("Host Order").tag("host"); Text("Name").tag("name"); Text("Recently Played").tag("recent")
+                    }
+                    Picker("Card Size", selection: $cardSize) {
+                        Text("Small").tag("small"); Text("Medium").tag("medium"); Text("Large").tag("large")
+                    }
                 } label: { Label("Library Options", systemImage: "line.3.horizontal.decrease.circle") }
                 .help("Game library options")
                 SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Streaming settings")
@@ -252,11 +303,12 @@ struct LibraryView: View {
             } else {
                 GeometryReader { geometry in
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 215), spacing: 20)], spacing: 24) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: LibraryPreferences.cardWidth(cardSize),
+                                                              maximum: LibraryPreferences.cardWidth(cardSize) * 1.43), spacing: 20)], spacing: 24) {
                             ForEach(games) { game in
                                 let resumable = store.isStreaming(computer, game)
                                 Button { if resumable { store.restoreStreamWindow() } else { store.startStream(computer, game: game) } } label: {
-                                    GameCard(game: game, running: computer.runningApp == game.id)
+                                    GameCard(game: game, running: computer.runningApp == game.id, favorite: isFavorite(computer, game))
                                         .padding(4)
                                         .overlay(RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusPanel).strokeBorder(focusedGame == game.id ? NativeCrimsonTheme.tint(crimson) : .clear, lineWidth: 2))
                                 }
@@ -269,6 +321,7 @@ struct LibraryView: View {
                                 .disabled(!resumable && (!controlsEnabled || !computer.supported))
                                 .contextMenu {
                                     Button("Stream \(game.name)") { store.startStream(computer, game: game) }.disabled(!controlsEnabled)
+                                    Button(isFavorite(computer, game) ? "Remove from Favorites" : "Add to Favorites") { toggleFavorite(computer, game) }
                                     Button(game.hidden ? "Show Game" : "Hide Game") {
                                         store.send("hideGame", ["host": computer.id, "app": game.id, "hidden": !game.hidden])
                                     }.disabled(!controlsEnabled)
@@ -277,8 +330,9 @@ struct LibraryView: View {
                             }
                         }.padding(.horizontal, 24).padding(.bottom, 24)
                     }
-                    .onAppear { columnCount = max(1, Int((geometry.size.width - 28) / 170)) }
-                    .onChange(of: geometry.size.width) { _, width in columnCount = max(1, Int((width - 28) / 170)) }
+                    .onAppear { columnCount = columns(geometry.size.width) }
+                    .onChange(of: geometry.size.width) { _, width in columnCount = columns(width) }
+                    .onChange(of: cardSize) { _, _ in columnCount = columns(geometry.size.width) }
                 }
             }
         }
@@ -354,6 +408,10 @@ struct LibraryView: View {
         Divider()
         Button("Remove Computer…", role: .destructive) { removal = computer }.disabled(!controlsEnabled)
     }
+    /// Grid columns at this width, for arrow-key and controller navigation.
+    private func columns(_ width: CGFloat) -> Int {
+        max(1, Int((width - 28) / (LibraryPreferences.cardWidth(cardSize) + 20)))
+    }
     private func moveGames(_ direction: MoveCommandDirection) {
         guard !games.isEmpty else { return }
         let index = games.firstIndex { $0.id == focusedGame } ?? 0
@@ -421,6 +479,7 @@ struct NativePrimaryButton: View {
 struct GameCard: View {
     let game: Game
     let running: Bool
+    var favorite = false
     @Environment(\.crimsonGlassEnabled) private var crimson
     @State private var artwork: NSImage?
     @State private var hover = false
@@ -433,6 +492,13 @@ struct GameCard: View {
             }
             .aspectRatio(2.0 / 3.0, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusCard))
+            .overlay(alignment: .topTrailing) {
+                if favorite {
+                    Image(systemName: "star.fill").font(.caption.weight(.bold)).foregroundStyle(NativeCrimsonTheme.tint(crimson))
+                        .padding(6).background(Color.black.opacity(0.55), in: Circle()).padding(8)
+                        .accessibilityLabel("Favorite")
+                }
+            }
             .overlay(RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusCard).strokeBorder(hover ? NativeCrimsonTheme.tint(crimson) : NativeCrimsonTheme.borderColor(crimson), lineWidth: hover ? 2 : 0.5))
             Text(game.name).font(.headline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             if running { Label("Running", systemImage: "play.fill").font(.caption).foregroundStyle(.secondary) }

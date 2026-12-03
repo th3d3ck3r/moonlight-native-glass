@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include <utility>
@@ -55,6 +56,28 @@ inline std::vector<Row> parse(const std::string& text) {
         rows.push_back(std::move(row));
     }
     return rows;
+}
+// Settings → Overlay → Statistics Shown: rows are shown or hidden by group.
+// Keep the ids in step with OverlaySettings.statGroups in NativeSettingsView.swift.
+inline std::string group(const Row& row) {
+    if (!row.metric) return "details";
+    if (row.label=="Bitrate") return "bitrate";
+    if (row.display.find("FPS")!=std::string::npos) return "fps";
+    if (row.display.find("Host latency")==0) return "hostLatency";
+    if (row.display.find("Network latency")==0) return "networkLatency";
+    if (row.percentage) return "drops";
+    return "timing";
+}
+// Settings → Overlay → Warning Colors: 0 normal, 1 caution (amber), 2 problem (red).
+inline int warningLevel(const Row& row) {
+    if (!row.metric || !std::isfinite(row.number)) return 0;
+    const std::string kind=group(row);
+    double caution=0,problem=0;
+    if (kind=="drops") { caution=1; problem=5; }                // percent of frames
+    else if (kind=="networkLatency") { caution=30; problem=60; } // ms round trip
+    else if (kind=="hostLatency") { caution=10; problem=20; }   // ms average
+    else return 0;
+    return row.number>=problem ? 2 : (row.number>=caution ? 1 : 0);
 }
 struct Point { double time,value; };
 class History {

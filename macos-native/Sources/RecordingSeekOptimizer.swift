@@ -18,6 +18,7 @@ final class RecordingSeekOptimizer {
     static let shared = RecordingSeekOptimizer()
     static let marker = "com.moonlightlg.needs-seek-optimization"
     static let infoAttribute = "com.moonlightlg.info"
+    static let keepAttribute = "com.moonlightlg.keep"
     /// Posted on the main queue: userInfo "path" (String) and "progress" (Double, 0...1; absent when done).
     static let progressChanged = Notification.Name("MoonlightLG.RecordingSeekOptimizer.progress")
     private static let keyframeSeconds = 2
@@ -121,8 +122,9 @@ final class RecordingSeekOptimizer {
     private func optimize(_ source: URL) {
         report(source, 0)
         defer { report(source, nil) }
-        // Keep the host/game labels that the library reads.
+        // Keep the host/game labels and the Keep mark that the library reads.
         let labels = Self.readAttribute(source, Self.infoAttribute)
+        let kept = Self.readAttribute(source, Self.keepAttribute)
         let temporary = source.deletingLastPathComponent()
             .appendingPathComponent(".MoonlightLG-seekable-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: temporary) }
@@ -144,6 +146,7 @@ final class RecordingSeekOptimizer {
                 _ = try FileManager.default.replaceItemAt(source, withItemAt: temporary)
                 Self.removeMarker(source)
                 if let labels { Self.writeAttribute(source, Self.infoAttribute, labels) }
+                if let kept { Self.writeAttribute(source, Self.keepAttribute, kept) }
             } catch {
                 NSLog("MoonlightLG: could not replace %@: %@", source.lastPathComponent, error.localizedDescription)
                 Self.removeMarker(source)

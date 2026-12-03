@@ -4,10 +4,10 @@ import IOKit
 import UniformTypeIdentifiers
 
 private enum SettingsPane: String, CaseIterable, Identifiable {
-    case appearance = "Appearance", video = "Video", audio = "Audio", input = "Input", network = "Network", overlay = "Overlay", shortcuts = "Shortcuts", recording = "Recording", library = "Library & Player", advanced = "Advanced"
+    case appearance = "Appearance", games = "Library", video = "Video", audio = "Audio", input = "Input", network = "Network", overlay = "Overlay", shortcuts = "Shortcuts", recording = "Recording", library = "Recordings & Player", advanced = "Advanced"
     var id: String { rawValue }
     var symbol: String {
-        switch self { case .appearance: "paintpalette"; case .video: "display"; case .audio: "speaker.wave.2"; case .recording: "record.circle"; case .library: "play.rectangle.on.rectangle"; case .input: "gamecontroller"; case .network: "network"; case .advanced: "slider.horizontal.3"; case .overlay: "rectangle.on.rectangle"; case .shortcuts: "keyboard" }
+        switch self { case .appearance: "paintpalette"; case .games: "square.grid.2x2"; case .video: "display"; case .audio: "speaker.wave.2"; case .recording: "record.circle"; case .library: "play.rectangle.on.rectangle"; case .input: "gamecontroller"; case .network: "network"; case .advanced: "slider.horizontal.3"; case .overlay: "rectangle.on.rectangle"; case .shortcuts: "keyboard" }
     }
     var keys: [String] {
         switch self {
@@ -15,25 +15,27 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
         case .audio: ["audioConfig", "playAudioOnHost", "muteOnFocusLoss"]
         case .input: ["multiController", "gamepadMouse", "backgroundGamepad", "swapFaceButtons", "absoluteMouseMode", "absoluteTouchMode", "swapMouseButtons", "reverseScrollDirection", "captureSysKeysMode"]
         case .network: ["enableMdns", "detectNetworkBlocking", "connectionWarnings"]
-        case .appearance, .overlay, .shortcuts, .recording, .library: []
+        case .appearance, .games, .overlay, .shortcuts, .recording, .library: []
         case .advanced: ["gameOptimizations", "quitAppAfter", "configurationWarnings", "showPerformanceOverlay", "keepAwake", "unlockBitrate", "richPresence"]
         }
     }
     /// Panes stored by the streaming engine (they need it running, and lock while streaming).
     var engine: Bool { !keys.isEmpty }
     /// Panes whose settings MoonlightLG stores itself, so it can restore their defaults.
-    var resettable: Bool { self == .appearance || self == .shortcuts || self == .recording || self == .library }
+    /// The Overlay pane has its own Restore Overlay Defaults button.
+    var resettable: Bool { self == .appearance || self == .games || self == .shortcuts || self == .recording || self == .library }
     /// Searchable names of the settings in this pane, besides the engine's own fields.
     var searchTitles: [String] {
         switch self {
-        case .appearance: ["Crimson Glass", "Theme", "Touch Bar", "Show live stats on the main Touch Bar", "Use full Touch Bar"]
+        case .appearance: ["Crimson Glass", "Theme", "Moonlight Theme", "Light or Dark Appearance", "Accent Color", "App Icon", "Startup Animation", "Animation Speed", "Touch Bar", "Show live stats on the main Touch Bar", "Use full Touch Bar"]
+        case .games: ["Game Library", "Open at Launch", "Sort Games", "Card Size", "Favorites", "When a Stream Ends", "Quit When a Stream Ends"]
         case .video: ["Resolution", "Frame Rate Presets", "Custom Frame Rate", "Bitrate", "Custom Bitrate", "Recommended Bitrate", "Asynchronous Metal Presentation"]
         case .input: ["Mouse Diagnostics", "Capture comparison", "Controller"]
         case .network: ["Test Internet Streaming Ports", "Local Network Settings"]
-        case .overlay: ["Glass Effects Over the Stream", "Statistics Overlay", "Show Graphs", "Statistics Size", "Statistics Position", "Stream Controls", "Choose and Order Buttons"]
+        case .overlay: ["Glass Effects Over the Stream", "Statistics Overlay", "Show Graphs", "Statistics Size", "Statistics Position", "Statistics Opacity", "Warning Colors", "Statistics Shown", "Stream Controls", "Controls Position", "Choose and Order Buttons"]
         case .shortcuts: ["Stream Shortcuts", "Keyboard Shortcuts", "Close Stream Window", "Disconnect", "Full Screen", "Statistics", "Show / Hide Controls", "Keyboard Capture", "Paste Clipboard", "Minimize"]
-        case .recording: ["Enable Recording Controls", "Original Stream Quality", "Custom Hardware Encoding", "Make Recordings Seekable", "Request Keyframes for Seeking", "Codec", "Recording Bitrate", "Instant Replay", "Replay Length", "Save Location", "Recordings Folder"]
-        case .library: ["Recordings Library", "Group Recordings", "Sort Recordings", "Grid or List", "Open Clips In", "Start Playing Automatically", "Resume Where You Left Off", "When a Clip Ends", "Trimmed Clips", "Confirm Before Deleting"]
+        case .recording: ["Enable Recording Controls", "Original Stream Quality", "Custom Hardware Encoding", "Make Recordings Seekable", "Request Keyframes for Seeking", "Codec", "Recording Bitrate", "Instant Replay", "Replay Length", "Save Location", "Recordings Folder", "File Names", "Notify When Saved"]
+        case .library: ["Recordings Library", "Group Recordings", "Sort Recordings", "Grid or List", "Open Clips In", "Start Playing Automatically", "Resume Where You Left Off", "When a Clip Ends", "Trimmed Clips", "Confirm Before Deleting", "Auto-Cleanup", "Keep Folder Under", "Delete Old Recordings"]
         case .audio, .advanced: []
         }
     }
@@ -47,6 +49,11 @@ private struct SettingMatch: Hashable {
 struct NativeSettingsView: View {
     @ObservedObject var store: EngineStore
     @AppStorage(NativeCrimsonTheme.key) private var crimson = true
+    @AppStorage(NativeCrimsonTheme.accentKey, store: NativeCrimsonTheme.preferences) private var themeAccent = "system"
+    @AppStorage(NativeCrimsonTheme.appearanceKey, store: NativeCrimsonTheme.preferences) private var themeAppearance = "system"
+    @AppStorage(NativeCrimsonTheme.iconKey, store: NativeCrimsonTheme.preferences) private var appIcon = "theme"
+    @AppStorage(NativeCrimsonTheme.startupKey, store: NativeCrimsonTheme.preferences) private var startupAnimation = "full"
+    @AppStorage(NativeCrimsonTheme.motionKey, store: NativeCrimsonTheme.preferences) private var animationSpeed = "normal"
     @AppStorage(NativeTouchBarPresentation.key) private var touchBarFullWidth = false
     @AppStorage(NativeTouchBarPresentation.failedKey) private var touchBarFullWidthUnavailable = false
     @AppStorage("touchBarLiveStats", store: UserDefaults(suiteName: NativeCrimsonTheme.suite)) private var touchBarLiveStats = true
@@ -185,6 +192,7 @@ struct NativeSettingsView: View {
                 }
                 if pane == .appearance { appearanceSections }
                 if pane == .recording { RecordingSettings().disabled(store.streamActive) }
+                if pane == .games { GameLibrarySettings(computers: store.computers) }
                 if pane == .library { LibraryPlayerSettings() }
                 if pane == .overlay { OverlaySettings() }
                 if pane == .shortcuts { ShortcutSettings() }
@@ -205,9 +213,37 @@ struct NativeSettingsView: View {
     }
 
     @ViewBuilder private var appearanceSections: some View {
-        Section("Appearance") {
+        Section("Theme") {
             Toggle("Crimson Glass", isOn: $crimson).accessibilityIdentifier("crimson-glass-toggle")
-            Text("Near-black surfaces, crimson accents and matching moon artwork across the library, recordings, connection screen, stream overlays and Touch Bar. Native Liquid Glass remains active on supported macOS versions. Turn off to use the original appearance with your Mac's accent color.").foregroundStyle(.secondary)
+            Text("Near-black surfaces, crimson accents and matching moon artwork across the library, recordings, connection screen, stream overlays and Touch Bar. Native Liquid Glass remains active on supported macOS versions. Turn off for the original Moonlight theme, which you can make light or dark and give any accent color.").foregroundStyle(.secondary)
+            if !crimson {
+                Picker("Appearance", selection: $themeAppearance) {
+                    Text("Match System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark")
+                }.accessibilityIdentifier("theme-appearance")
+                Picker("Accent Color", selection: $themeAccent) {
+                    Text("Mac Accent Color").tag("system")
+                    ForEach(NativeCrimsonTheme.accents) { accent in
+                        Label { Text(accent.name) } icon: {
+                            Image(systemName: "circle.fill").foregroundStyle(accent.color)
+                        }.tag(accent.id)
+                    }
+                }.accessibilityIdentifier("theme-accent")
+                Text("Used by the library, Settings, recordings, the connection screen, stream controls and Touch Bar. Stream panels pick up changes right away.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        Section("App") {
+            Picker("App Icon", selection: $appIcon) {
+                Text("Match Theme").tag("theme"); Text("Crimson").tag("crimson"); Text("Moonlight").tag("moonlight")
+            }.accessibilityIdentifier("app-icon")
+            Picker("Startup Animation", selection: $startupAnimation) {
+                Text("Full").tag("full"); Text("Short").tag("short"); Text("Off").tag("off")
+            }.accessibilityIdentifier("startup-animation")
+            Picker("Animation Speed", selection: $animationSpeed) {
+                Text("Normal").tag("normal"); Text("Fast").tag("fast"); Text("Off").tag("off")
+            }.accessibilityIdentifier("animation-speed")
+            Text("The icon changes in the Dock while MoonlightLG runs. Short plays the startup animation at double speed; Escape always skips it. Animation Speed sets the crossfades between the library, streams and the recordings player. With Reduce Motion on in System Settings, they are always off.")
+                .font(.callout).foregroundStyle(.secondary)
         }
         Section("Touch Bar") {
             Toggle("Show live stats on the main Touch Bar", isOn: $touchBarLiveStats)
@@ -267,7 +303,9 @@ struct NativeSettingsView: View {
     // MARK: Reset, export and import
 
     private static let overlaySuite = NativeCrimsonTheme.suite
-    private static let recorderKeys = ["enabled", "mode", "periodicKeyframes", "seekOptimize", "codec", "resolution", "fps", "bitrate", "replay", "replaySeconds", "directory"]
+    /// App-level preferences included in Export/Import (besides Crimson Glass and mouse diagnostics).
+    private static let appKeys = LibraryPreferences.keys + [LibraryPreferences.favorites, EngineStore.streamEndKey]
+    private static let recorderKeys = ["enabled", "mode", "periodicKeyframes", "seekOptimize", "codec", "resolution", "fps", "bitrate", "replay", "replaySeconds", "directory", "nameStyle", RecordingPreferences.notifySaved]
 
     private func notifyOverlay() {
         UserDefaults(suiteName: Self.overlaySuite)?.synchronize()
@@ -278,6 +316,8 @@ struct NativeSettingsView: View {
         switch target {
         case .appearance:
             crimson = true; touchBarLiveStats = true
+            themeAccent = "system"; themeAppearance = "system"; appIcon = "theme"
+            startupAnimation = "full"; animationSpeed = "normal"
             if touchBarFullWidth { changeTouchBarWidth(false) }
         case .shortcuts:
             UserDefaults(suiteName: Self.overlaySuite)?.removeObject(forKey: "shortcuts"); notifyOverlay()
@@ -286,6 +326,8 @@ struct NativeSettingsView: View {
             for key in Self.recorderKeys { defaults.removeObject(forKey: key) }
         case .library:
             for key in RecordingPreferences.libraryKeys { RecordingPreferences.defaults.removeObject(forKey: key) }
+        case .games:
+            for key in LibraryPreferences.keys + [EngineStore.streamEndKey] { UserDefaults.standard.removeObject(forKey: key) }
         default: break
         }
         resetToken += 1
@@ -294,6 +336,12 @@ struct NativeSettingsView: View {
     /// JSON-safe copy of a preference domain.
     private static func portable(_ values: [String: Any], excluding: Set<String> = []) -> [String: Any] {
         values.filter { !excluding.contains($0.key) && JSONSerialization.isValidJSONObject([$0.value]) }
+    }
+
+    private var appValues: [String: Any] {
+        var values: [String: Any] = [NativeCrimsonTheme.key: crimson, EngineStore.mouseDiagnosticsKey: mouseDiagnostics]
+        for key in Self.appKeys { if let value = UserDefaults.standard.object(forKey: key) { values[key] = value } }
+        return values
     }
 
     private func exportSettings() {
@@ -312,7 +360,7 @@ struct NativeSettingsView: View {
             "overlay": Self.portable(UserDefaults.standard.persistentDomain(forName: Self.overlaySuite) ?? [:]),
             "recording": Self.portable(UserDefaults.standard.persistentDomain(forName: RecordingPreferences.suite) ?? [:],
                                        excluding: [RecordingPreferences.positions, RecordingPreferences.lastSeen]),
-            "app": Self.portable([NativeCrimsonTheme.key: crimson, EngineStore.mouseDiagnosticsKey: mouseDiagnostics]),
+            "app": Self.portable(appValues),
         ]
         do {
             let data = try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])
@@ -351,6 +399,7 @@ struct NativeSettingsView: View {
         if let app = document["app"] as? [String: Any] {
             if let value = app[NativeCrimsonTheme.key] as? Bool { crimson = value; applied += 1 }
             if let value = app[EngineStore.mouseDiagnosticsKey] as? Int { mouseDiagnostics = value; applied += 1 }
+            for key in Self.appKeys { if let value = app[key] { UserDefaults.standard.set(value, forKey: key); applied += 1 } }
         }
         resetToken += 1
         transferMessage = "Imported \(applied) settings from \(url.lastPathComponent)."
@@ -656,7 +705,20 @@ private struct OverlaySettings: View {
     @AppStorage("scale", store: Self.defaults) private var scale = 1.0
     @AppStorage("position", store: Self.defaults) private var position = "topLeft"
     @AppStorage("glassStreamOverlays", store: Self.defaults) private var glassStreamOverlays = false
+    @AppStorage("statsWarnings", store: Self.defaults) private var statsWarnings = true
+    @AppStorage("statsOpacity", store: Self.defaults) private var statsOpacity = 1.0
+    @AppStorage("controlsPosition", store: Self.defaults) private var controlsPosition = "bottom"
     @State private var buttons = Self.savedButtons()
+    @State private var hiddenStats = Self.defaults.stringArray(forKey: "hiddenStats") ?? []
+    /// Statistic groups; ids match NativeStreamStats::group() in app/native/nativestreamstats.h.
+    private static let statGroups = [("details", "Stream Details (resolution, codec)"), ("bitrate", "Bitrate"), ("fps", "Frame Rates"),
+        ("hostLatency", "Host Latency"), ("networkLatency", "Network Latency"), ("drops", "Dropped Frames"), ("timing", "Decode, Queue and Render Times")]
+    private func shown(_ id: String) -> Binding<Bool> {
+        Binding(get: { !hiddenStats.contains(id) }, set: { show in
+            if show { hiddenStats.removeAll { $0 == id } } else if !hiddenStats.contains(id) { hiddenStats.append(id) }
+            Self.defaults.set(hiddenStats, forKey: "hiddenStats"); notify()
+        })
+    }
     private static func savedButtons() -> [Int] {
         guard let saved = defaults.array(forKey: "buttons") as? [Int] else { return [2,3,1,6,7] }
         var result: [Int] = []
@@ -677,9 +739,21 @@ private struct OverlaySettings: View {
                 Text("Top Left").tag("topLeft"); Text("Top Right").tag("topRight")
                 Text("Bottom Left").tag("bottomLeft"); Text("Bottom Right").tag("bottomRight")
             }
-            Text("Statistics use Crimson Glass cards. Graphs show the last minute. During captured gameplay the panel passes clicks through; release input to use its Graphs toggle or scroll.").font(.caption).foregroundStyle(.secondary)
+            HStack { Text("Opacity"); Slider(value: $statsOpacity, in: 0.4...1, step: 0.05); Text("\(Int(statsOpacity * 100))%").monospacedDigit().frame(width: 46) }
+                .accessibilityIdentifier("stats-opacity")
+            Toggle("Warning Colors", isOn: $statsWarnings).accessibilityIdentifier("stats-warnings")
+            Text("Amber and red mark high network latency (30 / 60 ms), host latency (10 / 20 ms) and dropped frames (1 / 5%).").font(.caption).foregroundStyle(.secondary)
+            DisclosureGroup("Statistics Shown") {
+                ForEach(Self.statGroups.indices, id: \.self) { index in
+                    Toggle(Self.statGroups[index].1, isOn: shown(Self.statGroups[index].0))
+                }
+            }.accessibilityIdentifier("stats-shown")
+            Text("Graphs show the last minute. During captured gameplay the panel passes clicks through; release input to use its Graphs toggle or scroll.").font(.caption).foregroundStyle(.secondary)
         }
         Section("Stream Controls") {
+            Picker("Position", selection: $controlsPosition) {
+                Text("Bottom").tag("bottom"); Text("Top").tag("top")
+            }.accessibilityIdentifier("controls-position")
             Text("Set its show/hide binding in Shortcuts, or use the Moonlight menu bar menu. The visible pointer stays inside the stream window while controls are open. Done restores input; Disconnect ends the stream.").font(.caption).foregroundStyle(.secondary)
             DisclosureGroup("Choose and Order Buttons") {
                 ForEach(buttons, id: \.self) { id in
@@ -695,12 +769,17 @@ private struct OverlaySettings: View {
             .accessibilityIdentifier("overlay-button-customization")
             Button("Restore Overlay Defaults") {
                 scale = 1; position = "topLeft"; streamStatsGraphs = true; buttons = [2,3,1,6,7]
+                statsOpacity = 1; statsWarnings = true; controlsPosition = "bottom"; hiddenStats = []
+                Self.defaults.removeObject(forKey: "hiddenStats")
                 saveButtons(); notify()
             }
         }
         .onChange(of: streamStatsGraphs) { _, _ in notify() }
         .onChange(of: scale) { _, _ in notify() }
         .onChange(of: position) { _, _ in notify() }
+        .onChange(of: statsOpacity) { _, _ in notify() }
+        .onChange(of: statsWarnings) { _, _ in notify() }
+        .onChange(of: controlsPosition) { _, _ in notify() }
     }
     private func move(_ id: Int, by delta: Int) {
         guard let index = buttons.firstIndex(of: id), buttons.indices.contains(index + delta) else { return }
@@ -770,6 +849,8 @@ private struct RecordingSettings: View {
     @AppStorage("replay", store: defaults) private var replay = false
     @AppStorage("replaySeconds", store: defaults) private var seconds = 60
     @AppStorage("directory", store: defaults) private var directory = ""
+    @AppStorage("nameStyle", store: defaults) private var nameStyle = 0
+    @AppStorage(RecordingPreferences.notifySaved, store: defaults) private var notifySaved = false
     var body: some View {
         Section("Recording") {
             Toggle("Enable Recording Controls", isOn: $enabled).accessibilityIdentifier("recording-enabled")
@@ -814,6 +895,13 @@ private struct RecordingSettings: View {
                 let url = directory.isEmpty ? FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0].appendingPathComponent("MoonlightLG") : URL(fileURLWithPath: directory)
                 NSWorkspace.shared.open(url)
             }
+            Picker("File Names", selection: $nameStyle) {
+                Text("Host — Game — Date").tag(0); Text("Game — Date").tag(1)
+                Text("Game — Host — Date").tag(2); Text("Date — Game").tag(3)
+            }.accessibilityIdentifier("recording-name-style")
+            Toggle("Notify When Saved", isOn: $notifySaved)
+                .accessibilityIdentifier("recording-notify")
+                .onChange(of: notifySaved) { _, on in if on { RecordingLibrary.requestNotificationPermission() } }
             Text("Audio is captured independently of local mute. Movies are written in fragments so a partial file may remain playable after an interruption. Disk limits and writer errors stop recording while the stream continues.").foregroundStyle(.secondary)
         }
     }
@@ -830,6 +918,8 @@ private struct LibraryPlayerSettings: View {
     @AppStorage(RecordingPreferences.endAction, store: RecordingPreferences.defaults) private var endAction = "stop"
     @AppStorage(RecordingPreferences.trimMode, store: RecordingPreferences.defaults) private var trimMode = "copy"
     @AppStorage(RecordingPreferences.confirmDelete, store: RecordingPreferences.defaults) private var confirmDelete = "always"
+    @AppStorage(RecordingPreferences.cleanupDays, store: RecordingPreferences.defaults) private var cleanupDays = 0
+    @AppStorage(RecordingPreferences.cleanupGB, store: RecordingPreferences.defaults) private var cleanupGB = 0
     var body: some View {
         Section("Recordings Library") {
             Picker("Group Recordings", selection: $grouping) {
@@ -865,6 +955,55 @@ private struct LibraryPlayerSettings: View {
                 Text("Always").tag("always"); Text("Only When Deleting Several").tag("bulk"); Text("Never").tag("never")
             }
             Text("Deleted recordings go to the Trash. Edit → Undo restores them.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        Section("Auto-Cleanup") {
+            Picker("Delete Old Recordings", selection: $cleanupDays) {
+                Text("Never").tag(0); Text("After 30 Days").tag(30); Text("After 60 Days").tag(60); Text("After 90 Days").tag(90)
+            }.accessibilityIdentifier("recordings-cleanup-age")
+            Picker("Keep Folder Under", selection: $cleanupGB) {
+                Text("No Limit").tag(0); Text("50 GB").tag(50); Text("100 GB").tag(100); Text("250 GB").tag(250); Text("500 GB").tag(500)
+            }.accessibilityIdentifier("recordings-cleanup-size")
+            Text("Off by default. When on, the oldest clips go to the Trash whenever MoonlightLG checks the recordings folder (at launch, after a stream and while Recordings is open), never during a stream. Clips marked Keep (Control-click a clip) are never removed.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Settings for the game library and what happens when a stream ends.
+private struct GameLibrarySettings: View {
+    let computers: [Computer]
+    @AppStorage(LibraryPreferences.launchHost) private var launchHost = "last"
+    @AppStorage(LibraryPreferences.sort) private var gameSort = "host"
+    @AppStorage(LibraryPreferences.cardSize) private var cardSize = "medium"
+    @AppStorage(LibraryPreferences.favorites) private var favoritesText = ""
+    @AppStorage(EngineStore.streamEndKey) private var streamEnd = "library"
+    var body: some View {
+        Section("Game Library") {
+            Picker("Open at Launch", selection: $launchHost) {
+                Text("Last Used Computer").tag("last")
+                ForEach(computers) { Text($0.name).tag($0.id) }
+                if launchHost != "last" && !computers.contains(where: { $0.id == launchHost }) {
+                    Text("Unavailable Computer").tag(launchHost)
+                }
+            }.accessibilityIdentifier("library-launch-host")
+            Picker("Sort Games", selection: $gameSort) {
+                Text("Host Order").tag("host"); Text("Name").tag("name"); Text("Recently Played").tag("recent")
+            }
+            Picker("Card Size", selection: $cardSize) {
+                Text("Small").tag("small"); Text("Medium").tag("medium"); Text("Large").tag("large")
+            }
+            LabeledContent("Favorites") {
+                Button("Clear Favorites") { favoritesText = "" }.disabled(favoritesText.isEmpty)
+            }
+            Text("Favorites stay at the top of each computer's games. Add one from a game's context menu (Control-click). Sorting and card size are also in the library's Options menu.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        Section("Streaming") {
+            Picker("When a Stream Ends", selection: $streamEnd) {
+                Text("Show the Library").tag("library"); Text("Quit MoonlightLG").tag("quit")
+            }.accessibilityIdentifier("stream-end-action")
+            Text("Applies when you disconnect, not when you hide the stream window or use Switch Host. Recordings still being made seekable continue the next time MoonlightLG opens.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }

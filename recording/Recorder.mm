@@ -30,11 +30,14 @@ namespace {
 void markForSeekOptimization(NSString* file) {
     if(!file) return;
     const char value='1';
-    if(setxattr(file.fileSystemRepresentation,"com.moonlightlg.needs-seek-optimization",&value,1,0,0)!=0) return;
-    // Tell the MoonlightLG app right away, so the re-save starts when the
-    // recording stops rather than when the stream ends.
+    setxattr(file.fileSystemRepresentation,"com.moonlightlg.needs-seek-optimization",&value,1,0,0);
+}
+// Tell the MoonlightLG app right away that a movie was saved: it starts the
+// seekable re-save (when marked), refreshes Recordings and can notify.
+void announceFinished(NSString* file) {
+    if(!file) return;
     [[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.moonlightlg.recordingFinished"
-        object:nil userInfo:nil deliverImmediately:YES];
+        object:nil userInfo:@{@"path":file} deliverImmediately:YES];
 }
 // The recordings library shows a "Recording…" badge while this is set.
 constexpr const char* InProgressAttribute="com.moonlightlg.recording-in-progress";
@@ -409,13 +412,18 @@ struct Recorder {
         NSDateFormatter* format=[NSDateFormatter new];
         format.locale=[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
         format.dateFormat=@"yyyy-MM-dd HH.mm";
-        NSMutableArray<NSString*>* parts=[NSMutableArray array];
         NSString* host=safe(labels.host ?: @""), *game=safe(labels.game ?: @"");
-        if(host.length) [parts addObject:host];
-        if(game.length) [parts addObject:game];
-        if(!parts.count) [parts addObject:@"MoonlightLG"];
         NSString* stamp=[format stringFromDate:[NSDate date]];
-        [parts addObject:[kind isEqualToString:@"Replay"] ? [@"Replay " stringByAppendingString:stamp] : stamp];
+        NSString* when=[kind isEqualToString:@"Replay"] ? [@"Replay " stringByAppendingString:stamp] : stamp;
+        NSMutableArray<NSString*>* parts=[NSMutableArray array];
+        auto add=[&](NSString* part) { if(part.length) [parts addObject:part]; };
+        switch(cfg.name_style) {
+        case 1: add(game.length ? game : host); add(when); break;          // Game — date
+        case 2: add(game); add(host); add(when); break;                     // Game — Host — date
+        case 3: add(when); add(game.length ? game : host); break;          // date — Game
+        default: add(host); add(game); add(when); break;                    // Host — Game — date
+        }
+        if(parts.count<2) [parts insertObject:@"MoonlightLG" atIndex:0];
         NSString* base=[parts componentsJoinedByString:@" — "];
         NSFileManager* files=[NSFileManager defaultManager];
         for(unsigned n=1;n<1000;n++) {
@@ -436,7 +444,7 @@ struct Recorder {
         dispatch_group_enter(exports);
         ending->finish([this,ending](bool ok,NSString* result) {
             if(!ok) logRecorderEvent(@"recording finalize",result.UTF8String,ending->path);
-            else if(cfg.mode==0) markForSeekOptimization(ending->path);
+            else { if(cfg.mode==0) markForSeekOptimization(ending->path); announceFinished(ending->path); }
             { std::lock_guard<std::mutex> l(statusMutex); if(!ok) current.failed=1; snprintf(current.message,sizeof(current.message),"%s",result.UTF8String ?: "Finished"); }
             dispatch_group_leave(exports);
         });
@@ -460,7 +468,7 @@ struct Recorder {
                     dispatch_group_enter(exports);
                     output->finish([this,output](bool success,NSString* result) {
                         if(!success) logRecorderEvent(@"replay finalize",result.UTF8String,output->path);
-                        else if(cfg.mode==0) markForSeekOptimization(output->path);
+                        else { if(cfg.mode==0) markForSeekOptimization(output->path); announceFinished(output->path); }
                         { std::lock_guard<std::mutex> l(statusMutex); current.saving=0; if(!success) current.failed=1; snprintf(current.message,sizeof(current.message),"%s",result.UTF8String); }
                         dispatch_group_leave(exports);
                     });

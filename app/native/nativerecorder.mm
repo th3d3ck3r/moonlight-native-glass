@@ -95,6 +95,7 @@ void nativeRecorderStart() {
     if(!directory.length) directory=[NSSearchPathForDirectoriesInDomains(NSMoviesDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"MoonlightLG"];
     config.directory=directory.fileSystemRepresentation;
     config.host_name=hostLabel.empty() ? nullptr : hostLabel.c_str();
+    config.name_style=(uint32_t)MAX(0,MIN(3,(int)[prefs integerForKey:@"nameStyle"]));
     config.game_name=gameLabel.empty() ? nullptr : gameLabel.c_str();
     {std::unique_lock<std::shared_mutex> lock(lifetime);instance=api->create(&config);}
     if(!instance) {nativeTitlebarSetRecording(false,false,false,false,false,true,0,"Recording plugin could not start; streaming continues");return;}

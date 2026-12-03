@@ -9,6 +9,8 @@ import SwiftUI
     @Published private(set) var startedAt: Date?
     let logo: NSImage?
     static let duration = 4.1
+    /// 1 for the full animation, 2 for Settings → Appearance → Startup Animation: Short.
+    let speed: Double
     private var completion: Task<Void, Never>?
     private var fadeCompletion: Task<Void, Never>?
     private var motionNotification: NSObjectProtocol?
@@ -30,9 +32,11 @@ import SwiftUI
     var blocksLibrary: Bool { phase != .finished }
 
     init(enabled: Bool, resource: URL? = NativeCrimsonTheme.bootResource,
-         reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) {
+         reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+         speed: Double = NativeCrimsonTheme.startupSpeed) {
         logo = resource.flatMap { NSImage(contentsOf: $0) }
-        phase = enabled && !reduceMotion && logo != nil ? .playing : .finished
+        self.speed = max(speed, 0)
+        phase = enabled && !reduceMotion && speed > 0 && logo != nil ? .playing : .finished
     }
 
     func start() {
@@ -46,7 +50,8 @@ import SwiftUI
             }
         }
         completion = Task { @MainActor [weak self] in
-            do { try await Task.sleep(nanoseconds: UInt64(Self.duration * 1_000_000_000)) } catch { return }
+            guard let speed = self?.speed, speed > 0 else { return }
+            do { try await Task.sleep(nanoseconds: UInt64(Self.duration / speed * 1_000_000_000)) } catch { return }
             self?.finish()
         }
     }
@@ -61,7 +66,7 @@ import SwiftUI
                         separator: window.titlebarSeparatorStyle, background: window.backgroundColor, movable: window.isMovableByWindowBackground,
                         toolbar: window.toolbar, toolbarVisible: window.toolbar?.isVisible ?? false)
         let frame = window.frame
-        window.backgroundColor = NativeCrimsonTheme.enabled ? NativeCrimsonTheme.windowColor : NSColor(red: 7 / 255, green: 12 / 255, blue: 25 / 255, alpha: 1)
+        window.backgroundColor = NativeCrimsonTheme.enabled ? NativeCrimsonTheme.windowColor : NativeCrimsonTheme.moonlightStageColor
         window.styleMask.insert(.fullSizeContentView)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -140,7 +145,7 @@ import SwiftUI
 struct NativeBootView: View {
     @ObservedObject var presentation: NativeBootPresentation
     var previewTime: Double? = nil
-    static var background: Color { NativeCrimsonTheme.enabled ? NativeCrimsonTheme.surface : Color(red: 7 / 255, green: 12 / 255, blue: 25 / 255) }
+    static var background: Color { NativeCrimsonTheme.stage(NativeCrimsonTheme.enabled) }
 
     private func ease(_ time: Double, _ start: Double, _ duration: Double) -> Double {
         let p = min(1, max(0, (time - start) / duration))

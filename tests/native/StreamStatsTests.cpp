@@ -20,5 +20,10 @@ int main() {
     assert(std::isnan(history.samples.at(rows[6].label).back().value));
     history.append(parse("Video codec: H.264"),121); assert(history.samples.empty());
     history.append(rows,122); history.clear(); assert(history.samples.empty());
-    puts("PASS: unchanged stream readings, average latency selection, unavailable values, bounded history and disappeared metrics");
+    assert(group(rows[0])=="details" && group(rows[1])=="bitrate" && group(rows[2])=="fps");
+    assert(group(rows[3])=="hostLatency" && group(rows[4])=="networkLatency" && group(rows[5])=="drops" && group(rows[6])=="timing");
+    assert(warningLevel(rows[0])==0 && warningLevel(rows[4])==0 && warningLevel(rows[5])==0 && warningLevel(rows[6])==0);
+    assert(warningLevel(parse("Average network latency: 45 ms")[0])==1 && warningLevel(parse("Average network latency: 80 ms")[0])==2);
+    assert(warningLevel(parse("Frames dropped due to network jitter: 6.5%")[0])==2 && warningLevel(parse("Host processing latency min/max/average: 1/30/12 ms")[0])==1);
+    puts("PASS: unchanged stream readings, average latency selection, unavailable values, bounded history, disappeared metrics, statistic groups and warning levels");
 }

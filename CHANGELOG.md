@@ -1,5 +1,36 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.1.0U — Customization
+
+**Appearance** (Settings → Appearance)
+- 🎨 With Crimson Glass off, the Moonlight theme can be **Light, Dark or Match System**, with an **accent color**: your Mac's, Crimson, Sapphire, Emerald, Amber or Violet. The accent reaches the library, Settings, recordings, the connection screen, stream controls, statistics, hardware monitor and Touch Bar.
+- 🖼️ **App Icon**: Match Theme, Crimson or Moonlight (Dock icon while running).
+- 🌙 **Startup Animation**: Full, Short (double speed) or Off.
+- ⏩ **Animation Speed**: Normal, Fast or Off for the crossfades between the library, streams and the recordings player. Reduce Motion always turns them off.
+
+**Library** (new Settings → Library pane, and the library's Options menu)
+- ⭐ **Favorites** stay at the top of a computer's games (Control-click a game).
+- 🔤 **Sort Games**: Host Order, Name or Recently Played. **Card Size**: Small, Medium or Large.
+- 🖥️ **Open at Launch**: the last used computer or a chosen one.
+- 🚪 **When a Stream Ends**: show the library or quit MoonlightLG (not when hiding the stream or switching hosts).
+
+**Stream overlays** (Settings → Overlay)
+- 📊 **Statistics Shown**: choose stream details, bitrate, frame rates, host latency, network latency, dropped frames and timings.
+- 🟠 **Warning Colors**: amber/red for high network latency, host latency and dropped frames.
+- 🔅 **Statistics Opacity**, and the **stream controls bar at the top or bottom**.
+
+**Recording**
+- 🏷️ **File Names**: Host — Game — Date, Game — Date, Game — Host — Date or Date — Game.
+- 🔔 **Notify When Saved** for recordings and instant replays.
+- 📌 **Keep** a clip (Control-click) and **Auto-Cleanup**: move clips older than 30/60/90 days, or the oldest beyond 50–500 GB, to the Trash. Off by default; never during a stream; kept clips are never removed.
+
+**Consistency and cleanup**
+- Remaining hard-coded colors now come from the shared theme: stream title bar buttons, volume popover, statistics panel, replay indicator, Touch Bar overflow button and About links. The volume popover no longer shows the crimson wash with Crimson Glass off.
+- Theme state for the engine's panels (appearance and accent) lives in one place, nativetheme.h.
+- Settings → Library & Player is now **Recordings & Player**; Export/Import also carries the new library preferences.
+- Recorder plugin ABI 7 (file name order). Statistics groups and warning levels are covered by the stream statistics test.
+- Internal build 79.
+
 ## 🌙 1.4.0.4U — Recording thumbnails
 
 - 🖼️ Fixed missing thumbnails: a clip listed while it was still being finished never got its thumbnail. The library now looks again once the clip is done, and retries the thumbnail when the clip finishes writing.

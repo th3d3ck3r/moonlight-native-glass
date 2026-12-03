@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import Combine
 import SwiftUI
+import UserNotifications
 
 /// Settings for the recordings library and its player. They live in the
 /// recording preference suite beside the recorder's own settings.
@@ -19,8 +20,11 @@ enum RecordingPreferences {
     static let confirmDelete = "confirmDelete" // "always" (default), "bulk", "never"
     static let positions = "playerPositions"  // [path: seconds]
     static let lastSeen = "libraryLastSeen"   // seconds since 1970
-    /// Every library and player key, for Reset and Export.
-    static let libraryKeys = [grouping, sort, layout, openIn, autoplay, resume, endAction, trimMode, confirmDelete]
+    static let notifySaved = "notifySaved"    // Bool, default false
+    static let cleanupDays = "cleanupDays"    // 0 (off), 30, 60, 90
+    static let cleanupGB = "cleanupGB"        // 0 (no limit), 50, 100, 250, 500
+    /// Every library and player key, for Restore Defaults.
+    static let libraryKeys = [grouping, sort, layout, openIn, autoplay, resume, endAction, trimMode, confirmDelete, cleanupDays, cleanupGB]
 
     static func string(_ key: String, _ fallback: String) -> String { defaults.string(forKey: key) ?? fallback }
     static func bool(_ key: String, _ fallback: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? fallback }
@@ -43,6 +47,8 @@ struct Recording: Identifiable, Hashable {
     let recording: Bool
     /// Waiting for, or in, the background "make seekable" re-save.
     let pendingSeekable: Bool
+    /// Marked Keep: never moved to the Trash by auto-cleanup.
+    let kept: Bool
 
     static let unknownHost = "Unknown Host"
     static let unknownGame = "Unknown Game"
@@ -73,8 +79,9 @@ struct RecordingSection: Identifiable {
 /// folder is only listed (no movies are opened and no thumbnails are made).
 @MainActor final class RecordingLibrary: ObservableObject {
     static let shared = RecordingLibrary()
-    nonisolated static let infoAttribute = "com.moonlightlg.info"
+    nonisolated static let infoAttribute = RecordingSeekOptimizer.infoAttribute
     nonisolated static let inProgressAttribute = "com.moonlightlg.recording-in-progress"
+    nonisolated static let keepAttribute = RecordingSeekOptimizer.keepAttribute
 
     @Published private(set) var items: [Recording] = []
     @Published private(set) var details: [URL: RecordingDetails] = [:]
@@ -82,6 +89,8 @@ struct RecordingSection: Identifiable {
     @Published private(set) var streaming = false
     @Published private(set) var scanned = false
     @Published private(set) var hasNew = false
+    /// A short message after auto-cleanup moved clips to the Trash.
+    @Published private(set) var cleanupNotice: String?
     /// The clip open in the player, if any.
     @Published var playing: Recording?
     /// The player currently showing a clip; paused when a stream starts.
@@ -104,8 +113,12 @@ struct RecordingSection: Identifiable {
             let progress = note.userInfo?["progress"] as? Double
             Task { @MainActor in self?.seekProgress(path: path, progress: progress) }
         })
-        observers.append(DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.moonlightlg.recordingFinished"), object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.scheduleRescan() }
+        observers.append(DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.moonlightlg.recordingFinished"), object: nil, queue: .main) { [weak self] note in
+            let path = note.userInfo?["path"] as? String
+            Task { @MainActor in
+                self?.scheduleRescan()
+                if let path { RecordingLibrary.notifySaved(path) }
+            }
         })
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             // The save folder may have changed in Settings.
@@ -170,7 +183,62 @@ struct RecordingSection: Identifiable {
         details = details.filter { present.contains($0.key) }
         if let playing, !present.contains(playing.url) { self.playing = nil }
         loadDetails()
+        cleanUp()
     }
+
+    // MARK: Keep and auto-cleanup
+
+    func setKept(_ item: Recording, _ keep: Bool) {
+        if keep { RecordingSeekOptimizer.writeAttribute(item.url, Self.keepAttribute, Data([1])) }
+        else { _ = item.url.withUnsafeFileSystemRepresentation { $0.map { removexattr($0, Self.keepAttribute, 0) } } }
+        rescan()
+    }
+
+    /// Settings → Recordings & Player → Auto-Cleanup: moves clips older than the
+    /// chosen age, then the oldest clips over the size limit, to the Trash.
+    /// Never during a stream, and never clips marked Keep or still being saved.
+    private func cleanUp() {
+        guard !streaming else { return }
+        let days = RecordingPreferences.defaults.integer(forKey: RecordingPreferences.cleanupDays)
+        let limit = Int64(RecordingPreferences.defaults.integer(forKey: RecordingPreferences.cleanupGB)) * 1_000_000_000
+        guard days > 0 || limit > 0 else { return }
+        let removable = items.filter { !$0.kept && !$0.recording && !$0.pendingSeekable && $0.url != playing?.url && optimizing[$0.url.path] == nil }
+            .sorted { $0.date < $1.date }
+        var doomed: [Recording] = []
+        if days > 0 {
+            let cutoff = Date().addingTimeInterval(-Double(days) * 24 * 3600)
+            doomed = removable.filter { $0.date < cutoff }
+        }
+        if limit > 0 {
+            var total = items.reduce(Int64(0)) { $0 + $1.size } - doomed.reduce(Int64(0)) { $0 + $1.size }
+            for item in removable where total > limit && !doomed.contains(item) {
+                doomed.append(item); total -= item.size
+            }
+        }
+        guard !doomed.isEmpty else { return }
+        let freed = trash(doomed, undoManager: nil)
+        cleanupNotice = "Auto-cleanup moved \(doomed.count == 1 ? "1 clip" : "\(doomed.count) clips") to the Trash · freed \(freed.fileSizeText)"
+    }
+
+    // MARK: Notifications
+
+    /// Settings → Recording → Notify When Saved.
+    static func notifySaved(_ path: String) {
+        guard RecordingPreferences.bool(RecordingPreferences.notifySaved, false) else { return }
+        let item = describe(URL(fileURLWithPath: path), size: 0, created: Date(), modified: Date())
+        let content = UNMutableNotificationContent()
+        content.title = item.replay ? "Instant Replay Saved" : "Recording Saved"
+        content.body = item.game == Recording.unknownGame ? item.name : "\(item.game) · \(item.host)"
+        content.threadIdentifier = "recordings"
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: path, content: content, trigger: nil))
+    }
+
+    /// Asks macOS for permission to show notifications (when the setting is turned on).
+    static func requestNotificationPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    func clearCleanupNotice() { cleanupNotice = nil }
 
     /// Clears the "new recordings" dot.
     func markSeen() {
@@ -231,7 +299,8 @@ struct RecordingSection: Identifiable {
         return Recording(url: url, host: clean(host) ?? Recording.unknownHost, game: clean(game) ?? Recording.unknownGame,
                          replay: replay, quality: quality, hdrLabel: hdr, date: date, size: size, modified: modified,
                          recording: RecordingSeekOptimizer.readAttribute(url, inProgressAttribute) != nil,
-                         pendingSeekable: RecordingSeekOptimizer.hasMarker(url))
+                         pendingSeekable: RecordingSeekOptimizer.hasMarker(url),
+                         kept: RecordingSeekOptimizer.readAttribute(url, keepAttribute) != nil)
     }
 
     // MARK: Details (duration, HDR)
@@ -331,12 +400,12 @@ struct RecordingSection: Identifiable {
             openPlayerWindow(item)
         } else {
             playerWindow?.close()
-            withAnimation(.easeInOut(duration: 0.25)) { playing = item }
+            withAnimation(NativeCrimsonTheme.motion(0.25)) { playing = item }
         }
     }
 
     func closePlayer() {
-        withAnimation(.easeInOut(duration: 0.25)) { playing = nil }
+        withAnimation(NativeCrimsonTheme.motion(0.25)) { playing = nil }
     }
 
     private func openPlayerWindow(_ item: Recording) {
@@ -489,6 +558,7 @@ struct RecordingSection: Identifiable {
         var trashedURL: NSURL?
         try FileManager.default.trashItem(at: item.url, resultingItemURL: &trashedURL)
         try FileManager.default.moveItem(at: output, to: item.url)
+        if item.kept { RecordingSeekOptimizer.writeAttribute(item.url, Self.keepAttribute, Data([1])) }
         savePosition(nil, for: item.url)
         if let trashed = trashedURL as URL? {
             let original = item.url

@@ -16,6 +16,7 @@ static BOOL crimsonAppearance = YES;
 static void reloadCrimsonAppearance() {
     NSUserDefaults* defaults = [[[NSUserDefaults alloc] initWithSuiteName:@"com.moonlight-stream.NativeGlass.Overlay"] autorelease];
     crimsonAppearance = [defaults objectForKey:@"crimsonGlass"] ? [defaults boolForKey:@"crimsonGlass"] : YES;
+    nativeThemeReload(defaults);
 }
 static BOOL crimsonEnabled() { return crimsonAppearance; }
 
@@ -321,8 +322,8 @@ static void requestTitlebarInputRepair(NSWindow* window) {
 }
 - (void)updateWindowToolbar {
     if (!self.window) return;
-    self.window.appearance=crimsonEnabled() ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua] : nil;
-    ((NSButton*)self.buttons[hostID]).contentTintColor=crimsonEnabled() ? [NSColor colorWithSRGBRed:.95 green:.19 blue:.32 alpha:1] : nil;
+    self.window.appearance=nativeThemeAppearance(crimsonEnabled());
+    ((NSButton*)self.buttons[hostID]).contentTintColor=crimsonEnabled() ? nativeThemeAccent() : nativeThemeCustomAccent();
     NSWindowStyleMask style=self.window.styleMask;
     BOOL fullscreen=self.windowTransition || self.fullscreenTransition || (style & NSWindowStyleMaskFullScreen) || !(style & NSWindowStyleMaskTitled);
     if (fullscreen) {
@@ -507,7 +508,7 @@ static void requestTitlebarInputRepair(NSWindow* window) {
     if (self.details.shown && [self.detailsID isEqual:identifier]) { [self closeDetails]; return; }
     [self closeDetails]; self.detailsID=identifier;
     self.details=[[[NSPopover alloc] init] autorelease]; self.details.delegate=self;
-    self.details.appearance=crimsonEnabled() ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua] : nil;
+    self.details.appearance=nativeThemeAppearance(crimsonEnabled());
     self.details.behavior=NSPopoverBehaviorTransient; self.details.animates=NO;
     NSViewController* content=[[[NSViewController alloc] init] autorelease];
     NSView* view=[[[NSView alloc] initWithFrame:NSMakeRect(0,0,280,120)] autorelease];
@@ -516,13 +517,14 @@ static void requestTitlebarInputRepair(NSWindow* window) {
     if ([identifier isEqual:muteID]) {
         view.frame=NSMakeRect(0,0,280,122);
         view.wantsLayer=YES; view.layer.cornerRadius=12; view.layer.masksToBounds=YES;
-        view.layer.backgroundColor=(NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency ? [NSColor colorWithSRGBRed:.045 green:.025 blue:.035 alpha:1] : [NSColor colorWithSRGBRed:.20 green:.025 blue:.065 alpha:.24]).CGColor;
-        view.layer.borderColor=[[NSColor colorWithSRGBRed:.95 green:.19 blue:.32 alpha:.5] CGColor]; view.layer.borderWidth=crimsonEnabled() ? 1 : 0;
+        // Crimson Glass tints the popover; the Moonlight theme keeps the system popover.
+        view.layer.backgroundColor=crimsonEnabled() ? (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency ? nativeThemeSurface(1) : nativeThemeWash(.24)).CGColor : nil;
+        view.layer.borderColor=[nativeThemeAccent() colorWithAlphaComponent:.5].CGColor; view.layer.borderWidth=crimsonEnabled() ? 1 : 0;
         label.stringValue=@"Playback Volume"; label.frame=NSMakeRect(16,88,200,20);
         label.font=[NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
         MLStreamVolumeSlider* slider=[[[MLStreamVolumeSlider alloc] initWithFrame:NSMakeRect(16,54,198,24)] autorelease];
         slider.minValue=0; slider.maxValue=1; slider.doubleValue=nativePlaybackVolume();
-        slider.trackFillColor=crimsonEnabled() ? [NSColor colorWithSRGBRed:.95 green:.19 blue:.32 alpha:1] : nil;
+        slider.trackFillColor=crimsonEnabled() ? nativeThemeAccent() : nativeThemeCustomAccent();
         slider.continuous=YES; slider.target=self; slider.action=@selector(volumeChanged:); slider.identifier=@"PlaybackVolumeSlider";
         [slider setAccessibilityLabel:@"Local Playback Volume"]; [view addSubview:slider];
         NSButton* mute=[MLStreamToolbarButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"speaker.slash.fill" accessibilityDescription:@"Mute Playback"] target:self action:@selector(toggleMute:)];
@@ -577,12 +579,12 @@ static void requestTitlebarInputRepair(NSWindow* window) {
     TitleState copy; { std::lock_guard<std::mutex> lock(stateMutex); copy=state; }
     NSButton* capture=self.buttons[captureID];
     capture.image=[NSImage imageWithSystemSymbolName:copy.captured ? @"cursorarrow.motionlines" : @"cursorarrow" accessibilityDescription:nil];
-    capture.contentTintColor=copy.captured ? (crimsonEnabled() ? [NSColor colorWithSRGBRed:0.95 green:0.19 blue:0.32 alpha:1] : NSColor.controlAccentColor) : NSColor.labelColor;
+    capture.contentTintColor=copy.captured ? nativeThemeAccentFor(crimsonEnabled()) : NSColor.labelColor;
     capture.toolTip=copy.captured ? @"Input captured by host · Click to release" : @"Input released to Mac · Click to capture";
     [capture setAccessibilityLabel:capture.toolTip]; [capture setAccessibilityValue:copy.captured ? @"Captured" : @"Released"];
     NSButton* mute=self.buttons[muteID];
     mute.image=[NSImage imageWithSystemSymbolName:copy.muted ? @"speaker.slash.fill" : @"speaker.wave.2.fill" accessibilityDescription:nil];
-    mute.contentTintColor=copy.muted ? (crimsonEnabled() ? [NSColor colorWithSRGBRed:.95 green:.19 blue:.32 alpha:1] : NSColor.controlAccentColor) : NSColor.labelColor;
+    mute.contentTintColor=copy.muted ? nativeThemeAccentFor(crimsonEnabled()) : NSColor.labelColor;
     mute.toolTip=@"Playback Volume · Recording audio is unchanged";
     [mute setAccessibilityLabel:@"Playback Volume"];
     [mute setAccessibilityValue:copy.muted ? @"Muted" : @"Playing"];
@@ -594,7 +596,7 @@ static void requestTitlebarInputRepair(NSWindow* window) {
     nativeOverlaySetCaptureState(copy.captured);
     self.hardware.captured=copy.captured; [self.hardware fit]; self.hardware.needsDisplay=YES;
     NSButton* stats=self.buttons[statisticsID]; stats.image=[NSImage imageWithSystemSymbolName:@"chart.xyaxis.line" accessibilityDescription:nil];
-    stats.contentTintColor=copy.statistics ? (crimsonEnabled() ? [NSColor colorWithSRGBRed:0.95 green:0.19 blue:0.32 alpha:1] : NSColor.controlAccentColor) : NSColor.labelColor;
+    stats.contentTintColor=copy.statistics ? nativeThemeAccentFor(crimsonEnabled()) : NSColor.labelColor;
     stats.toolTip=copy.statistics ? @"Hide Statistics" : @"Show Statistics"; [stats setAccessibilityLabel:stats.toolTip]; [stats setAccessibilityValue:copy.statistics ? @"Shown" : @"Hidden"];
     NSButton* record=self.buttons[recordID];
     record.image=[NSImage imageWithSystemSymbolName:copy.recording ? @"stop.circle.fill" : (copy.recorderFailed ? @"exclamationmark.circle" : @"record.circle") accessibilityDescription:nil];
@@ -606,7 +608,7 @@ static void requestTitlebarInputRepair(NSWindow* window) {
     NSButton* replay=self.buttons[replayID];
     replay.image=[NSImage imageWithSystemSymbolName:copy.saving ? @"hourglass" : @"arrow.counterclockwise.circle" accessibilityDescription:nil];
     replay.enabled=copy.recorder && copy.replayReady && !copy.saving;
-    replay.contentTintColor=copy.buffering ? NSColor.systemBlueColor : NSColor.secondaryLabelColor;
+    replay.contentTintColor=copy.buffering ? nativeThemeAccentFor(crimsonEnabled()) : NSColor.secondaryLabelColor;
     replay.toolTip=copy.saving ? @"Saving Replay" : (copy.replayReady ? @"Save Instant Replay" : (copy.buffering ? @"Replay buffering · Waiting for a usable keyframe" : @"Enable Instant Replay in Recording settings"));
     [replay setAccessibilityLabel:replay.toolTip];
     NSButton* connection=self.buttons[connectionID];
@@ -823,7 +825,7 @@ void nativeTitlebarAttach(void* window) {
         // Solid surface while streaming; see nativeOverlayUsesGlass().
         glass=[[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
         glass.wantsLayer=YES; glass.layer.cornerRadius=12; glass.layer.masksToBounds=YES;
-        glass.layer.backgroundColor=(crimsonEnabled() ? [NSColor colorWithSRGBRed:.045 green:.025 blue:.035 alpha:.9]
+        glass.layer.backgroundColor=(crimsonEnabled() ? nativeThemeSurface(.9)
                                                      : [NSColor.windowBackgroundColor colorWithAlphaComponent:.9]).CGColor;
     } else if (@available(macOS 26.0, *)) {
         NSGlassEffectView* effect=[[[NSGlassEffectView alloc] initWithFrame:NSZeroRect] autorelease];

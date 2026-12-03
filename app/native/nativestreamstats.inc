@@ -19,6 +19,7 @@ static CGFloat streamDetailHeight(const NativeStreamStats::Row& row,CGFloat widt
 @interface MLStreamStatsView : NSView {
     NativeStreamStats::History history;
     std::vector<NativeStreamStats::Row> rows;
+    std::set<std::string> hiddenGroups; // Settings → Overlay → Statistics Shown
     uint64_t lastRevision;
     double latestTime;
 }
@@ -27,6 +28,7 @@ static CGFloat streamDetailHeight(const NativeStreamStats::Row& row,CGFloat widt
 @property(nonatomic,retain) NSView* document;
 @property(nonatomic,retain) NSButton* graphsButton;
 @property(nonatomic,assign) BOOL graphs;
+@property(nonatomic,assign) BOOL warnings;
 @property(nonatomic,assign) BOOL captured;
 @property(nonatomic,assign) CGFloat scale;
 - (void)present:(NSString*)text revision:(uint64_t)revision;
@@ -67,7 +69,12 @@ static CGFloat streamDetailHeight(const NativeStreamStats::Row& row,CGFloat widt
 - (void)present:(NSString*)text revision:(uint64_t)revision {
     if (revision==lastRevision) return;
     lastRevision=revision; latestTime=NSProcessInfo.processInfo.systemUptime;
-    rows=NativeStreamStats::parse(text.UTF8String ?: ""); history.append(rows,latestTime);
+    rows=NativeStreamStats::parse(text.UTF8String ?: "");
+    const std::set<std::string>& hidden=hiddenGroups;
+    rows.erase(std::remove_if(rows.begin(),rows.end(),[&hidden](const NativeStreamStats::Row& row) {
+        return hidden.count(NativeStreamStats::group(row))>0;
+    }),rows.end());
+    history.append(rows,latestTime);
     // The panel updates the frame and refreshes once after applying this sample.
 }
 - (NSUInteger)sampleCount {
@@ -94,8 +101,11 @@ static CGFloat streamDetailHeight(const NativeStreamStats::Row& row,CGFloat widt
 }
 - (void)refresh {
     self.graphs=[self.preferences objectForKey:@"streamStatsGraphs"] ? [self.preferences boolForKey:@"streamStatsGraphs"] : YES;
+    self.warnings=[self.preferences objectForKey:@"statsWarnings"] ? [self.preferences boolForKey:@"statsWarnings"] : YES;
+    hiddenGroups.clear();
+    for (id name in [self.preferences arrayForKey:@"hiddenStats"]) if ([name isKindOfClass:NSString.class]) hiddenGroups.insert([(NSString*)name UTF8String]);
     self.graphsButton.state=self.graphs ? NSControlStateValueOn : NSControlStateValueOff;
-    self.graphsButton.contentTintColor=self.graphs ? (crimsonEnabled() ? crimsonAccent() : NSColor.controlAccentColor) : NSColor.secondaryLabelColor;
+    self.graphsButton.contentTintColor=self.graphs ? nativeThemeAccentFor(crimsonEnabled()) : NSColor.secondaryLabelColor;
     self.graphsButton.toolTip=self.graphs ? @"Hide stream statistics graphs" : @"Show stream statistics graphs";
     [self.graphsButton setAccessibilityLabel:self.graphsButton.toolTip];
     [self.graphsButton setAccessibilityValue:self.graphs ? @"On" : @"Off"];
@@ -127,7 +137,9 @@ static CGFloat streamDetailHeight(const NativeStreamStats::Row& row,CGFloat widt
         NSString* heading=[[NSString stringWithUTF8String:row.display.c_str()] uppercaseString];
         NSString* value=[NSString stringWithUTF8String:row.value.c_str()];
         NSMutableAttributedString* text=[[[NSMutableAttributedString alloc] initWithString:[heading stringByAppendingString:@"\n"] attributes:@{NSFontAttributeName:[NSFont systemFontOfSize:10.5*s weight:NSFontWeightMedium],NSForegroundColorAttributeName:NSColor.secondaryLabelColor}] autorelease];
-        [text appendAttributedString:[[[NSAttributedString alloc] initWithString:value attributes:@{NSFontAttributeName:[NSFont monospacedDigitSystemFontOfSize:12.5*s weight:NSFontWeightSemibold],NSForegroundColorAttributeName:NSColor.labelColor}] autorelease]];
+        const int level=self.warnings ? NativeStreamStats::warningLevel(row) : 0;
+        NSColor* valueColor=level==2 ? NSColor.systemRedColor : (level==1 ? NSColor.systemOrangeColor : NSColor.labelColor);
+        [text appendAttributedString:[[[NSAttributedString alloc] initWithString:value attributes:@{NSFontAttributeName:[NSFont monospacedDigitSystemFontOfSize:12.5*s weight:NSFontWeightSemibold],NSForegroundColorAttributeName:valueColor}] autorelease]];
         NSTextField* label=[NSTextField wrappingLabelWithString:@""]; label.attributedStringValue=text;
         label.selectable=NO; label.frame=NSMakeRect(x+4*s,top+2*s,MAX(0,w-8*s),row.metric ? 36*s : rh-4*s);
         [label setAccessibilityLabel:[NSString stringWithFormat:@"%@: %@",[NSString stringWithUTF8String:row.label.c_str()],value]];
@@ -144,9 +156,9 @@ static CGFloat streamDetailHeight(const NativeStreamStats::Row& row,CGFloat widt
     [self.scroll.contentView scrollToPoint:offset]; [self.scroll reflectScrolledClipView:self.scroll.contentView];
 }
 - (void)drawRect:(NSRect)dirty {
-    [[NSColor colorWithSRGBRed:.035 green:.025 blue:.03 alpha:NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency ? 1 : .48] setFill];
+    [nativeThemeHUD(crimsonEnabled(),NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency ? 1 : .48) setFill];
     [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:12 yRadius:12] fill];
-    [[(crimsonEnabled() ? crimsonAccent() : NSColor.controlAccentColor) colorWithAlphaComponent:.4] setStroke];
+    [[nativeThemeAccentFor(crimsonEnabled()) colorWithAlphaComponent:.4] setStroke];
     [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds,.5,.5) xRadius:12 yRadius:12] stroke];
     [@"STREAM STATISTICS" drawAtPoint:NSMakePoint(12*self.scale,11*self.scale) withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:11*self.scale weight:NSFontWeightMedium],NSForegroundColorAttributeName:NSColor.secondaryLabelColor}];
 }
@@ -163,7 +175,7 @@ static CGFloat streamDetailHeight(const NativeStreamStats::Row& row,CGFloat widt
         if (started && point.time-last<=5) [path lineToPoint:position]; else [path moveToPoint:position];
         started=YES; last=point.time;
     }
-    NSColor* accent=crimsonEnabled() ? crimsonAccent() : NSColor.controlAccentColor;
+    NSColor* accent=nativeThemeAccentFor(crimsonEnabled());
     [accent setStroke]; path.lineWidth=1.5; [path stroke];
     if (found->second.size()==1 && std::isfinite(found->second.back().value)) {
         // A first real sample is a point, not a fabricated history segment.

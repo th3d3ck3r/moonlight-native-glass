@@ -22,7 +22,8 @@ struct NativeWarpBootView: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: previewTime != nil || presentation.phase != .playing)) { timeline in
-            let t = previewTime ?? max(0, timeline.date.timeIntervalSince(presentation.startedAt ?? timeline.date))
+            // Short startup plays the same scene at double speed.
+            let t = previewTime ?? max(0, timeline.date.timeIntervalSince(presentation.startedAt ?? timeline.date)) * presentation.speed
             let progress = min(1, t / Self.sceneLength)
             GeometryReader { geometry in
                 let side = min(geometry.size.width, geometry.size.height)

@@ -13,6 +13,7 @@ static NSString* const suite = @"com.moonlight-stream.NativeGlass.Overlay";
 static BOOL crimsonAppearance = YES;
 static void reloadCrimsonAppearance(NSUserDefaults* defaults) {
     crimsonAppearance = [defaults objectForKey:@"crimsonGlass"] ? [defaults boolForKey:@"crimsonGlass"] : YES;
+    nativeThemeReload(defaults);
 }
 static BOOL crimsonEnabled() { return crimsonAppearance; }
 static BOOL glassOverlays = NO;
@@ -21,7 +22,6 @@ static NSColor* solidSurfaceColor(BOOL crimson, BOOL opaque) {
     NSColor* base = crimson ? nativeThemeSurface(1) : NSColor.windowBackgroundColor;
     return [base colorWithAlphaComponent:opaque ? 1 : 0.86];
 }
-static NSColor* crimsonAccent() { return nativeThemeAccent(); }
 static NSString* const changed = @"com.moonlight-stream.NativeGlass.overlaySettingsChanged";
 static NSString* const toggle = @"com.moonlight-stream.NativeGlass.toggleStreamControls";
 static std::atomic<bool> configured(false);
@@ -67,13 +67,13 @@ static void applyPanelTheme(NSPanel* panel) {
     BOOL crimson = crimsonEnabled();
     BOOL reduce = [NSWorkspace sharedWorkspace].accessibilityDisplayShouldReduceTransparency;
     BOOL solid = reduce || !glassOverlays;
-    panel.appearance = crimson ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua] : nil;
+    panel.appearance = nativeThemeAppearance(crimson);
     NSView* root = panel.contentView;
     NSView* content = root;
     if (@available(macOS 26.0, *)) {
         if ([root isKindOfClass:NSGlassEffectView.class]) {
             NSGlassEffectView* glass = (NSGlassEffectView*)root;
-            glass.tintColor = crimson ? [crimsonAccent() colorWithAlphaComponent:0.32] : nil;
+            glass.tintColor = crimson ? [nativeThemeAccent() colorWithAlphaComponent:0.32] : nil;
             content = glass.contentView;
         }
     }
@@ -97,7 +97,7 @@ static void applyPanelTheme(NSPanel* panel) {
     }
     wash.frame = content.bounds; wash.hidden = !crimson;
     wash.layer.backgroundColor = (reduce ? nativeThemeSurface(1) : nativeThemeWash(0.24)).CGColor;
-    wash.layer.borderColor = [crimsonAccent() colorWithAlphaComponent:0.5].CGColor;
+    wash.layer.borderColor = [nativeThemeAccent() colorWithAlphaComponent:0.5].CGColor;
     wash.layer.borderWidth = 1;
 }
 
@@ -145,7 +145,7 @@ static MLOverlayController* controller;
     panel.hasShadow = YES; panel.hidesOnDeactivate = NO; panel.ignoresMouseEvents = field != nullptr;
     panel.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
     panel.becomesKeyOnlyIfNeeded = YES;
-    panel.appearance = crimsonEnabled() ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua] : nil;
+    panel.appearance = nativeThemeAppearance(crimsonEnabled());
     NSView* material;
     if (glassOverlays) {
         NSVisualEffectView* blur = [[[NSVisualEffectView alloc] initWithFrame:panel.contentView.bounds] autorelease];
@@ -162,7 +162,7 @@ static MLOverlayController* controller;
         if (glassOverlays && ![NSWorkspace sharedWorkspace].accessibilityDisplayShouldReduceTransparency) {
             NSGlassEffectView* glass = [[[NSGlassEffectView alloc] initWithFrame:material.frame] autorelease];
             glass.cornerRadius = 12;
-            glass.tintColor = crimsonEnabled() ? [crimsonAccent() colorWithAlphaComponent:0.16] : nil;
+            glass.tintColor = crimsonEnabled() ? [nativeThemeAccent() colorWithAlphaComponent:0.16] : nil;
             glass.contentView = [[[NSView alloc] initWithFrame:material.frame] autorelease];
             glass.contentView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
             panel.contentView = glass; container = glass.contentView;
@@ -234,12 +234,12 @@ static MLOverlayController* controller;
             // Reserve overflow, the always-visible Disconnect button and Done.
             if (x + 40 + 154 > available) { NSMenuItem* item = [[[NSMenuItem alloc] initWithTitle:names[i] action:@selector(action:) keyEquivalent:@""] autorelease]; item.target=self; item.tag=i; [overflow addItem:item]; continue; }
             NSButton* button = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:symbols[i] accessibilityDescription:names[i]] target:self action:@selector(action:)];
-            button.bezelStyle=NSBezelStyleRounded; button.contentTintColor=crimsonEnabled() ? crimsonAccent() : nil; button.tag=i; button.toolTip=names[i]; [button setAccessibilityLabel:names[i]];
+            button.bezelStyle=NSBezelStyleRounded; button.contentTintColor=nativeThemeAccentFor(crimsonEnabled()); button.tag=i; button.toolTip=names[i]; [button setAccessibilityLabel:names[i]];
             button.frame=NSMakeRect(x,8,34,30); [content addSubview:button]; x+=40;
         }
         if (overflow.numberOfItems) { NSPopUpButton* more = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(x,8,40,30) pullsDown:YES] autorelease]; [more addItemWithTitle:@"…"]; for (NSMenuItem* item in overflow.itemArray) [more.menu addItem:[[item copy] autorelease]]; [more setAccessibilityLabel:@"More Stream Controls"]; [content addSubview:more]; x+=46; }
         NSButton* disconnect = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"power" accessibilityDescription:@"Disconnect"] target:self action:@selector(action:)];
-        disconnect.bezelStyle=NSBezelStyleRounded; disconnect.contentTintColor=crimsonEnabled() ? crimsonAccent() : nil; disconnect.tag=12;
+        disconnect.bezelStyle=NSBezelStyleRounded; disconnect.contentTintColor=nativeThemeAccentFor(crimsonEnabled()); disconnect.tag=12;
         disconnect.toolTip=@"Disconnect from this stream"; [disconnect setAccessibilityLabel:@"Disconnect"];
         disconnect.frame=NSMakeRect(x,8,34,30); [content addSubview:disconnect]; x+=40;
         NSButton* close = [NSButton buttonWithTitle:@"Done" target:self action:@selector(dismiss:)]; close.frame=NSMakeRect(x,8,58,30); [content addSubview:close];
@@ -268,11 +268,15 @@ static MLOverlayController* controller;
     double savedScale = [self.defaults doubleForKey:@"scale"]; CGFloat scale = savedScale > 0 ? MAX(.8,MIN(1.5,savedScale)) : 1;
     NSRect bounds = [self.parent convertRectToScreen:[self.parent.contentView bounds]];
     CGFloat width = MAX(120,MIN(510*scale,bounds.size.width-24));
-    CGFloat reservedBottom = self.controls ? 70 : 0;
+    // Settings → Overlay: the controls bar sits at the bottom (default) or top.
+    const BOOL controlsTop = [[self.defaults stringForKey:@"controlsPosition"] isEqualToString:@"top"];
+    const CGFloat controlsBottom = self.controls && !controlsTop ? 70 : 0;
+    const CGFloat reservedTop = self.controls && controlsTop ? self.controls.frame.size.height + 12 : 0;
+    CGFloat reservedBottom = controlsBottom;
     if (copy[1].enabled && copy[1].text[0]) {
         NSString* status = [NSString stringWithUTF8String:copy[1].text] ?: @"";
         NSRect size = [status boundingRectWithSize:NSMakeSize(width-24*scale,CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName:[NSFont systemFontOfSize:13*scale weight:NSFontWeightMedium]}];
-        reservedBottom = (self.controls ? 70 : 12) + ceil(size.size.height) + 24*scale + 12;
+        reservedBottom = (controlsBottom ? controlsBottom : 12) + ceil(size.size.height) + 24*scale + 12;
     }
     for (int i=0;i<2;i++) {
         if (!copy[i].enabled || !copy[i].text[0]) {
@@ -280,7 +284,7 @@ static MLOverlayController* controller;
             [self setPanel:(i==0 ? self.stats : self.status) visible:NO];
             continue;
         }
-        CGFloat availableHeight = MAX(0,bounds.size.height-24-(i==0 ? reservedBottom : 0));
+        CGFloat availableHeight = MAX(0,bounds.size.height-24-(i==0 ? reservedBottom+reservedTop : 0));
         NSPanel* panel = i==0 ? self.stats : self.status;
         if (i==0) {
             self.statsView.scale=scale; self.statsView.captured=self.captured;
@@ -290,9 +294,13 @@ static MLOverlayController* controller;
             CGFloat height=MIN([self.statsView preferredHeightForWidth:width],available);
             NSString* position=[self.defaults stringForKey:@"position"] ?: @"topLeft";
             CGFloat x=[position containsString:@"Right"] ? NSMaxX(bounds)-width-12 : NSMinX(bounds)+12;
-            CGFloat y=[position hasPrefix:@"bottom"] ? NSMinY(bounds)+12+reservedBottom : NSMaxY(bounds)-height-44;
+            CGFloat y=[position hasPrefix:@"bottom"] ? NSMinY(bounds)+12+reservedBottom : NSMaxY(bounds)-height-44-reservedTop;
             NSRect frame=NSMakeRect(x,y,width,height);
             if (!NSEqualRects(panel.frame,frame)) [panel setFrame:frame display:NO];
+            // Settings → Overlay → Statistics Opacity.
+            double opacity=[self.defaults objectForKey:@"statsOpacity"] ? [self.defaults doubleForKey:@"statsOpacity"] : 1;
+            opacity=MAX(.4,MIN(1.,opacity));
+            if (fabs(panel.alphaValue-opacity)>.001) panel.alphaValue=opacity;
             self.statsView.frame=panel.contentView.bounds; [self.statsView refresh];
             [self setPanel:panel visible:self.parent.visible && !self.parent.miniaturized];
             // Theme and appearance are applied when the panel is created and
@@ -315,14 +323,15 @@ static MLOverlayController* controller;
         NSString* position=[self.defaults stringForKey:@"position"] ?: @"topLeft";
         CGFloat x=[position containsString:@"Right"] ? NSMaxX(bounds)-width-12 : NSMinX(bounds)+12;
         CGFloat y=[position hasPrefix:@"bottom"] ? NSMinY(bounds)+12+reservedBottom : NSMaxY(bounds)-height-12;
-        if (i==1) { x=NSMidX(bounds)-width/2; y=NSMinY(bounds)+(self.controls ? 70 : 12); }
+        if (i==1) { x=NSMidX(bounds)-width/2; y=NSMinY(bounds)+(controlsBottom ? controlsBottom : 12); }
         NSRect frame=NSMakeRect(x,y,width,height);
         if (!NSEqualRects(panel.frame,frame)) [panel setFrame:frame display:NO];
         BOOL visible=self.parent.visible && !self.parent.miniaturized;
         [self setPanel:panel visible:visible];
     }
     if (self.controls) {
-        NSRect frame=self.controls.frame; frame.origin=NSMakePoint(NSMidX(bounds)-frame.size.width/2,NSMinY(bounds)+12);
+        NSRect frame=self.controls.frame;
+        frame.origin=NSMakePoint(NSMidX(bounds)-frame.size.width/2,controlsTop ? NSMaxY(bounds)-frame.size.height-44 : NSMinY(bounds)+12);
         if (!NSEqualRects(self.controls.frame,frame)) [self.controls setFrame:frame display:NO];
         [self setPanel:self.controls visible:self.parent.visible && !self.parent.miniaturized];
     }

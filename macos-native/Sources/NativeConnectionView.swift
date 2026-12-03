@@ -360,8 +360,8 @@ final class NativeTouchBarRow: NSView {
         scroll.horizontalScrollElasticity = .allowed; scroll.verticalScrollElasticity = .none
         scroll.documentView = document; addSubview(scroll)
         more.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
-        more.bezelColor = NSColor(srgbRed: 0.12, green: 0.035, blue: 0.055, alpha: 1)
-        more.contentTintColor = NSColor(srgbRed: 0.95, green: 0.19, blue: 0.32, alpha: 1)
+        more.bezelColor = NativeCrimsonTheme.controlColor
+        more.contentTintColor = NativeCrimsonTheme.accentColor
         more.target = self; more.action = #selector(scrollMore)
         more.setAccessibilityLabel("Scroll to more Touch Bar controls; tap again at the end to return")
         more.toolTip = "Swipe controls or tap for more"; addSubview(more)
@@ -517,8 +517,8 @@ final class NativeTouchBarRow: NSView {
         if gesture.state == .began { onMoonLongPress?() }
     }
     func setCrimson(_ enabled: Bool) {
-        more.bezelColor = enabled ? NSColor(srgbRed: 0.12, green: 0.035, blue: 0.055, alpha: 1) : nil
-        more.contentTintColor = enabled ? NSColor(srgbRed: 0.95, green: 0.19, blue: 0.32, alpha: 1) : nil
+        more.bezelColor = enabled ? NativeCrimsonTheme.controlColor : nil
+        more.contentTintColor = enabled ? NativeCrimsonTheme.accentColor : NativeCrimsonTheme.customAccentNSColor
         more.needsDisplay = true
     }
     func updateOverflowHint() {
@@ -625,7 +625,7 @@ struct NativeTouchBarAccessory: NSViewRepresentable {
             if artState == .booting {
                 if !bootPlayed || playingBoot != bootStartedAt {
                     bootPlayed = true; playingBoot = bootStartedAt
-                    strip.playBoot(duration: 3.8, startedAt: bootStartedAt)
+                    strip.playBoot(duration: 3.8 / max(1, NativeCrimsonTheme.startupSpeed), startedAt: bootStartedAt)
                 }
             } else { playingBoot = nil; bootPlayed = false; strip.show(artState) }
         }
@@ -778,8 +778,8 @@ struct NativeTouchBarAccessory: NSViewRepresentable {
             button.imagePosition = .imageLeft
             button.font = .systemFont(ofSize: command.title.contains("\n") ? 10 : 11, weight: .medium)
             button.lineBreakMode = .byTruncatingMiddle
-            button.bezelColor = crimson ? NSColor(srgbRed: 0.12, green: 0.035, blue: 0.055, alpha: 1) : nil
-            button.contentTintColor = crimson ? NSColor(srgbRed: 0.95, green: 0.19, blue: 0.32, alpha: 1) : nil
+            button.bezelColor = crimson ? NativeCrimsonTheme.controlColor : nil
+            button.contentTintColor = crimson ? NativeCrimsonTheme.accentColor : NativeCrimsonTheme.customAccentNSColor
             button.setAccessibilityLabel((command.accessibilityTitle ?? command.title).replacingOccurrences(of: "\n", with: "; "))
             button.toolTip = command.accessibilityTitle ?? command.title
             (button as? NativeTouchBarButton)?.statusOnly = command.action == nil

@@ -208,7 +208,7 @@ func nativeCorrespondingSourceURL() -> URL {
                          ("Licenses & Notices", nativeLegalNoticesURL()),
                          ("Corresponding Source", nativeCorrespondingSourceURL())] {
         credits.addAttributes([.link: url,
-                           .foregroundColor: NativeCrimsonTheme.enabled ? NSColor(srgbRed: 0.95, green: 0.19, blue: 0.32, alpha: 1) : NSColor.linkColor,
+                           .foregroundColor: NativeCrimsonTheme.enabled ? NativeCrimsonTheme.accentColor : (NativeCrimsonTheme.customAccentNSColor ?? NSColor.linkColor),
                            .underlineStyle: NSUnderlineStyle.single.rawValue],
                           range: (credits.string as NSString).range(of: label))
     }

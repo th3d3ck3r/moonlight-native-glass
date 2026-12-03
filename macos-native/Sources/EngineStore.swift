@@ -145,7 +145,40 @@ struct PairingRequest: Identifiable {
     @Published var warnings: [String] = []
     @Published var selectedID: String? {
         // Choosing a computer anywhere (Touch Bar, controller, Switch Host) leaves Recordings.
-        didSet { if selectedID != oldValue { recordingsSelected = false } }
+        didSet {
+            guard selectedID != oldValue else { return }
+            recordingsSelected = false
+            if !preview, let selectedID { defaults.set(selectedID, forKey: Self.lastComputerKey) }
+        }
+    }
+    // Library preferences shared with LibraryView (LibraryPreferences), kept as
+    // plain keys so this file builds on its own for the engine tests.
+    static let lastComputerKey = "libraryLastComputer"
+    static let lastPlayedKey = "libraryLastPlayed"
+    static let launchHostKey = "libraryLaunchHost"
+    static let streamEndKey = "streamEndAction"   // "library" (default) or "quit"
+    /// When each game was last started, keyed "computerID/appID".
+    var lastPlayed: [String: Double] { defaults.dictionary(forKey: Self.lastPlayedKey) as? [String: Double] ?? [:] }
+    /// Settings → Library → Open at Launch: a chosen computer, or the last one used.
+    private var launchComputerID: String? {
+        let choice = defaults.string(forKey: Self.launchHostKey) ?? "last"
+        return choice == "last" ? defaults.string(forKey: Self.lastComputerKey) : choice
+    }
+    // Computers are discovered one by one, so the launch choice may arrive after
+    // another computer was shown; switch to it then, unless the user picked one.
+    private var launchSelectionPending = true
+    private var provisionalSelectionID: String?
+    private func applyLaunchSelection() {
+        guard launchSelectionPending else { return }
+        if let wanted = launchComputerID, computers.contains(where: { $0.id == wanted }) {
+            if selectedID == nil || selectedID == provisionalSelectionID { selectedID = wanted }
+            launchSelectionPending = false
+        } else if selectedID == nil {
+            selectedID = computers.first?.id
+            provisionalSelectionID = selectedID
+        } else if selectedID != provisionalSelectionID {
+            launchSelectionPending = false // The user chose a computer.
+        }
     }
     /// The Recordings entry in the library sidebar is selected (instead of a computer).
     @Published var recordingsSelected = false
@@ -272,6 +305,7 @@ struct PairingRequest: Identifiable {
                     let names = $0.name.localizedStandardCompare($1.name)
                     return names == .orderedSame ? $0.id < $1.id : names == .orderedAscending
                 }
+                applyLaunchSelection()
                 if !computers.contains(where: { $0.id == selectedID }) { selectedID = computers.first?.id }
                 status = computers.isEmpty ? "Looking for computers…" : "\(computers.count) computer\(computers.count == 1 ? "" : "s")"
             case "settings":
@@ -384,6 +418,9 @@ struct PairingRequest: Identifiable {
         guard ready, !streamActive, pairing == nil, !addingHost, !testingConnection, !preview,
               computer.online, !computer.unknown, computer.paired, computer.supported else { return }
         streamActive = true; streamStarted = false; warnings = []
+        var played = lastPlayed
+        played["\(computer.id)/\(game.id)"] = Date().timeIntervalSince1970
+        defaults.set(played, forKey: Self.lastPlayedKey)
         connectionJourney = ConnectionJourney(computer: computer, game: game)
         status = "Preparing \(game.name)…"
         let requestID = UUID().uuidString
@@ -490,9 +527,16 @@ struct PairingRequest: Identifiable {
             case "windowClosed":
                 self.clearMenuRequests()
                 self.streamWindowExists = false; self.menuState = NativeMenuState()
-                // The stream ended: the library returns where the stream was.
+                // The stream ended: the library returns where the stream was,
+                // or MoonlightLG quits (Settings → Library → When a Stream Ends).
                 if let frame = self.reportedFrame(event) { self.sharedFrame = frame }
-                self.revealLibrary()
+                let switching = self.switchingHost
+                self.switchingHost = false
+                if !switching, !self.preview, self.defaults.string(forKey: Self.streamEndKey) == "quit" {
+                    NSApp.terminate(nil)
+                } else {
+                    self.revealLibrary()
+                }
             case "menuActionAcknowledged":
                 if let number = event["requestID"] as? NSNumber, let action = event["action"] as? Int {
                     let id = number.uint32Value
@@ -586,7 +630,18 @@ struct PairingRequest: Identifiable {
     // MARK: One window: library and stream swap in place
 
     private static let swapDuration = 0.25
-    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// Settings → Appearance → Animation Speed: 1, 0.5 (fast) or 0 (off, or Reduce Motion).
+    /// Read directly from the shared suite (NativeCrimsonTheme.motionKey) so this
+    /// file still builds on its own for the engine tests.
+    private var motionScale: Double {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return 0 }
+        switch UserDefaults(suiteName: "com.moonlight-stream.NativeGlass.Overlay")?.string(forKey: "animationSpeed") {
+        case "fast": return 0.5
+        case "off": return 0
+        default: return 1
+        }
+    }
+    private var reduceMotion: Bool { motionScale == 0 }
 
     private func reportedFrame(_ event: [String: Any]) -> NSRect? {
         guard let values = event["frame"] as? [NSNumber], values.count == 4 else { return nil }
@@ -604,7 +659,7 @@ struct PairingRequest: Identifiable {
         let swap = librarySwap
         if reduceMotion || window.styleMask.contains(.fullScreen) { window.orderOut(nil); return }
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = Self.swapDuration
+            context.duration = Self.swapDuration * self.motionScale
             window.animator().alphaValue = 0
         }, completionHandler: { [weak self, weak window] in
             Task { @MainActor in
@@ -636,7 +691,7 @@ struct PairingRequest: Identifiable {
         if !window.isVisible { window.alphaValue = 0 }
         window.makeKeyAndOrderFront(nil)
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = Self.swapDuration
+            context.duration = Self.swapDuration * self.motionScale
             window.animator().alphaValue = 1
         }
     }
@@ -645,8 +700,10 @@ struct PairingRequest: Identifiable {
     /// library in the same place with another computer selected.
     func switchHost(to id: String) {
         selectedID = id
-        if streamWindowExists { menuAction(212) } else { revealLibrary() }
+        if streamWindowExists { switchingHost = true; menuAction(212) } else { revealLibrary() }
     }
+    /// Set while Switch Host ends a stream, so "Quit When a Stream Ends" does not apply.
+    private var switchingHost = false
 
     /// True while a stream is running but its window is hidden (closed with the
     /// close button or Close Stream Window): the library can bring it back.

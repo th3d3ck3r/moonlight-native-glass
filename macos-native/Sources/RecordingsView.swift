@@ -48,8 +48,9 @@ struct RecordingsView: View {
                 browser.transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: library.playing?.url)
+        .animation(NativeCrimsonTheme.motion(0.25), value: library.playing?.url)
         .onAppear { library.activate(); library.markSeen() }
+        .onDisappear { library.clearCleanupNotice() }
         .onChange(of: library.items.count) { _, _ in library.markSeen() }
         .sheet(item: $renaming) { RenameRecordingSheet(library: library, item: $0).crimsonGlassTheme() }
         .confirmationDialog(deleteTitle, isPresented: deletePresented, titleVisibility: .visible) {
@@ -74,6 +75,7 @@ struct RecordingsView: View {
 
     private var summary: String {
         if let notice { return notice }
+        if let cleanup = library.cleanupNotice { return cleanup }
         let total = library.items.reduce(Int64(0)) { $0 + $1.size }
         let count = library.items.count
         return count == 1 ? "1 clip · \(total.fileSizeText)" : "\(count) clips · \(total.fileSizeText)"
@@ -180,6 +182,7 @@ struct RecordingsView: View {
         Button("Rename…") { renaming = item }.disabled(item.recording)
         Button("Show in Finder") { library.reveal([item]) }
         ShareLink(item: item.url) { Label("Share…", systemImage: "square.and.arrow.up") }
+        Button(item.kept ? "Don't Keep" : "Keep (Never Auto-Delete)") { library.setKept(item, !item.kept) }.disabled(item.recording)
         Divider()
         Button("Move to Trash", role: .destructive) { requestDelete([item]) }.disabled(item.recording)
     }
@@ -286,6 +289,7 @@ struct RecordingThumbnail: View {
                 RecordingBadge(text: "Making seekable…", symbol: "arrow.triangle.2.circlepath")
             }
             if item.replay { RecordingBadge(text: "Replay", symbol: "gobackward") }
+            if item.kept { RecordingBadge(text: "Kept", symbol: "pin.fill") }
             if details?.hdr ?? item.hdrLabel { RecordingBadge(text: "HDR") }
         }
     }

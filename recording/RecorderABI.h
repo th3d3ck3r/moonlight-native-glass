@@ -7,7 +7,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MLG_RECORDER_ABI 6u
+#define MLG_RECORDER_ABI 7u
 #define MLG_RECORDER_MAX_CHUNKS 65536u
 #define MLG_RECORDER_MAX_FRAME_BYTES (32u*1024u*1024u)
 enum MLGRecorderRejection {
@@ -27,6 +27,8 @@ typedef struct {
     const char* host_name;
     const char* game_name;
     uint32_t hdr; /* source stream is 10-bit HDR */
+    /* ABI 7: file name order. 0 host-game-date, 1 game-date, 2 game-host-date, 3 date-game. */
+    uint32_t name_style;
 } MLGRecorderConfig;
 typedef struct {
     uint32_t size, active, recording, buffering, replay_ready, saving, failed, waiting_keyframe;

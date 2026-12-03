@@ -183,7 +183,7 @@ static MLHardwareSample sharedHardwareSample() {
         NSSlider* opacity=[[[MLStreamVolumeSlider alloc] initWithFrame:NSMakeRect(74,100,184,24)] autorelease];
         opacity.minValue=.35; opacity.maxValue=1; opacity.doubleValue=self.alphaValue;
         opacity.target=self; opacity.action=@selector(opacity:); opacity.continuous=YES;
-        opacity.trackFillColor=crimsonEnabled() ? nativeThemeAccent() : nil;
+        opacity.trackFillColor=crimsonEnabled() ? nativeThemeAccent() : nativeThemeCustomAccent();
         opacity.frame=NSMakeRect(74,100,184,24); [opacity setAccessibilityLabel:@"Hardware Monitor Opacity"];
         [self.adjustments addSubview:opacity];
         NSTextField* label=[NSTextField labelWithString:@"Opacity"]; label.frame=NSMakeRect(10,103,64,20); [self.adjustments addSubview:label];
@@ -251,7 +251,7 @@ static MLHardwareSample sharedHardwareSample() {
     if (!NSEqualRects(self.frame,f)) self.frame=f;
     self.material.frame=f; self.material.alphaValue=self.alphaValue;
     NSView* effect=self.material.subviews.firstObject;
-    if (@available(macOS 26.0,*)) if ([effect isKindOfClass:NSGlassEffectView.class]) ((NSGlassEffectView*)effect).tintColor=crimsonEnabled() ? [[NSColor colorWithSRGBRed:.95 green:.19 blue:.32 alpha:1] colorWithAlphaComponent:.25] : nil;
+    if (@available(macOS 26.0,*)) if ([effect isKindOfClass:NSGlassEffectView.class]) ((NSGlassEffectView*)effect).tintColor=crimsonEnabled() ? [nativeThemeAccent() colorWithAlphaComponent:.25] : nil;
     NSUInteger i=0; for (NSView* view in self.subviews) if ([view isKindOfClass:NSButton.class]) view.frame=NSMakeRect(f.size.width-60+28*i++,5,24,24);
     self.adjustments.frame=NSMakeRect(4,34,f.size.width-8,132);
 }

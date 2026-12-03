@@ -66,8 +66,15 @@ static NSWindow* nativeSDLWindow(SDL_Window* window)
 
 // The stream window adopted the library window's frame; keep it for the stream.
 static bool connectionFrameAdopted;
-static const NSTimeInterval MLWindowSwapDuration = 0.25;
-static bool nativeReduceMotion() { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion; }
+// Settings → Appearance → Animation Speed (shared suite key "animationSpeed").
+static double nativeMotionScale() {
+    if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) return 0;
+    NSUserDefaults* defaults=[[[NSUserDefaults alloc] initWithSuiteName:@"com.moonlight-stream.NativeGlass.Overlay"] autorelease];
+    NSString* speed=[defaults stringForKey:@"animationSpeed"];
+    return [speed isEqualToString:@"off"] ? 0 : ([speed isEqualToString:@"fast"] ? .5 : 1);
+}
+static NSTimeInterval nativeSwapDuration() { return .25*nativeMotionScale(); }
+static bool nativeReduceMotion() { return nativeMotionScale()<=0; }
 void nativeResizeAndCenterStreamWindow(SDL_Window* window, int width, int height) {
     NSWindow* owner=nativeSDLWindow(window);
     // One window: keep the frame the library had. The renderer scales the
@@ -147,7 +154,7 @@ bool nativeCreateConnectionWindow(const char* host,const char* game,int x,int y,
     // once this window is opaque the library is hidden (connectionWindowShown).
     if (fade) {
         [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
-            context.duration = MLWindowSwapDuration; cocoa.animator.alphaValue = 1;
+            context.duration = nativeSwapDuration(); cocoa.animator.alphaValue = 1;
         } completionHandler:^{ sendWindowEvent("connectionWindowShown"); }];
     } else if (hidden) {
         sendWindowEvent("connectionWindowShown");
@@ -248,7 +255,7 @@ static bool hideStreamWindow(SDL_Window* window)
         delegate.changingVisibility = YES;
         const Uint32 windowID = SDL_GetWindowID(window);
         [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
-            context.duration = MLWindowSwapDuration; nativeWindow.animator.alphaValue = 0;
+            context.duration = nativeSwapDuration(); nativeWindow.animator.alphaValue = 0;
         } completionHandler:^{
             delegate.changingVisibility = NO;
             SDL_Window* current = SDL_GetWindowFromID(windowID);
@@ -517,7 +524,7 @@ bool nativeStartStreamMenuCommands(int fd) {
     [nativeWindow makeKeyAndOrderFront:nil];
     sendWindowFrameEvent("windowRestored", nativeWindow);
     if (fade) [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
-        context.duration = MLWindowSwapDuration; nativeWindow.animator.alphaValue = 1;
+        context.duration = nativeSwapDuration(); nativeWindow.animator.alphaValue = 1;
     } completionHandler:nil];
     self.windowDelegate.changingVisibility = NO;
     if (restoringFullscreen) nativeTitlebarSetWindowTransition(false);
