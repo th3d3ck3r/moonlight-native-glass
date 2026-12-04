@@ -3,7 +3,8 @@ import hashlib
 import pathlib
 import subprocess
 
-BASE = "de2467e433821664cdd2224aad8c89a625be1ad9"
+BASE = "47de893fbbae442bfc330445a44242d311d82c1f"
+# Stock base: upstream moonlight-qt 47de893 (synced in 1.4.3.0U, docs/UPSTREAM_SYNC.md); hooks re-reviewed after the merge.
 # Title-bar repair is a macOS native input/action hook; see docs/TITLEBAR_MOUSE_FIX.md.
 # Native Touch Bar stats reuse the existing one-second formatting branch; no decoder, pacing or aggregation algorithm changes.
 # Explicit native fullscreen action 221 reuses the stock transition independently of the keyboard binding; no keyboard/decoder algorithms change.
@@ -11,7 +12,7 @@ BASE = "de2467e433821664cdd2224aad8c89a625be1ad9"
 # Experimental macOS scheduling and targeted menu notifications preserve input routing.
 # Opt-in Apple Silicon Metal presentation bounds submissions to one frame and preserves the synchronous default.
 # Recording adapter taps reviewed against checkpoint 798eedd; see docs/RECORDING_PLUGIN.md.
-REVIEWED = {'app/streaming/input/mouse.cpp': 'e3261fc5d8fd51e5e2577d672efd898f14c0a862c7fd5e8c8a8fddfe4feec0bb', 'app/streaming/input/input.cpp': '58a7cf482cca8e71af157d512e344cb18d5f325b1b50ab2927fcaa31f95a6987', 'app/streaming/input/input.h': 'f465b7706053dbe3bc04ef1e0ba3e2bb54e36678236552d813aa7c1ba6c25a98', 'app/streaming/input/keyboard.cpp': 'c5fc09cb3456a4a67963f98be3214afb1fd7293ce73643722ec1b1c7323272ad', 'app/streaming/session.cpp': 'ab87f8422a8b33fa98b3df9e127ff16896053021d0a2f3c871f8399213b546ec', 'app/streaming/video/overlaymanager.cpp': '2b7a28b1a95efd0e0c210d9f2e9f192d1177d0ae74148bd6d37ea5743a619c6f', 'app/streaming/video/overlaymanager.h': '1bc455255b21b2433d73d2e54772852070be9155a034bd50367a7419b8ef94af', 'app/streaming/video/ffmpeg-renderers/vt_metal.mm': '7debd3e86d8263933d240c226d7e2df77bf23b8cb1274072b44966ebe64c6cba', 'app/streaming/video/ffmpeg-renderers/vt_avsamplelayer.mm': '1594ff88b111303b76d242ee7ff4c8a80f1f5c0b573740d44ab1db891e142920', 'app/streaming/video/ffmpeg.cpp': '1a10e4cbef3512581cc4204e97b0d0ab394dcd5ba890e45ce513753a8e543b16', 'app/streaming/audio/audio.cpp': '76fe8dc101110128258225e442dc1ebbcfc46b57ba58991e2ef2cfac091a2e3c'}
+REVIEWED = {'app/streaming/audio/audio.cpp': '0254010df174cba016b758aafd77daaac9c0bb54e20869a6a575471458c3ee9a', 'app/streaming/input/input.cpp': '58a7cf482cca8e71af157d512e344cb18d5f325b1b50ab2927fcaa31f95a6987', 'app/streaming/input/input.h': '41f6a243d218d784c4ca003937a126cf1c949ef98f6d3e1241b3efdf69c6c166', 'app/streaming/input/keyboard.cpp': '7708d6ed3692e55292327dd08931c66c75dfc5371fe4fbe50816c05c12e14d3d', 'app/streaming/input/mouse.cpp': 'e3261fc5d8fd51e5e2577d672efd898f14c0a862c7fd5e8c8a8fddfe4feec0bb', 'app/streaming/session.cpp': '26cc9e850b310cc807659fe7c950ec4a60193835e0629174a56cc899c6fef145', 'app/streaming/video/ffmpeg-renderers/vt_avsamplelayer.mm': '3a1c7a2fb88471ff6244d182ed2362a8001409033ae866643681e0aff194ead0', 'app/streaming/video/ffmpeg-renderers/vt_metal.mm': 'd89055afbc49ae707a249b317c010a2cb86cb068dc9915e59f03d35945bafa15', 'app/streaming/video/ffmpeg.cpp': 'c40b4b34d1aa7358ceac3292de92056d0d6bcb61f5b800b22f11fbe50fb416cb', 'app/streaming/video/overlaymanager.cpp': '0a21aa7195d9a35debcb45fe38dc76c4d4d7281e05612ea5cd65a3654a155756', 'app/streaming/video/overlaymanager.h': '5cf08167ae386974a27c21caabddd9cc74b8a80f534b903197149be74d744162'}
 paths = subprocess.check_output(["git", "diff", "--name-only", BASE, "--", "app/streaming", "app/backend", "app/settings", "moonlight-common-c", "qmdnsengine"], text=True).splitlines()
 for path in paths:
     assert path in REVIEWED, f"Unreviewed streaming/backend change: {path}"

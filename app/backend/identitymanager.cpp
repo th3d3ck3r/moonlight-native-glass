@@ -1,4 +1,5 @@
 #include "identitymanager.h"
+#include "opensslutils.h"
 #include "utils.h"
 
 #include <QDebug>
@@ -31,33 +32,13 @@ void IdentityManager::createCredentials(QSettings& settings)
     X509* cert = X509_new();
     THROW_BAD_ALLOC_IF_NULL(cert);
 
-#if OPENSSL_VERSION_NUMBER >= 0x30000000L
     EVP_PKEY* pk = EVP_RSA_gen(2048);
     THROW_BAD_ALLOC_IF_NULL(pk);
-#else
-    EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, NULL);
-    THROW_BAD_ALLOC_IF_NULL(ctx);
-
-    EVP_PKEY_keygen_init(ctx);
-    EVP_PKEY_CTX_set_rsa_keygen_bits(ctx, 2048);
-
-    // pk must be initialized on input
-    EVP_PKEY* pk = NULL;
-    EVP_PKEY_keygen(ctx, &pk);
-
-    EVP_PKEY_CTX_free(ctx);
-    THROW_BAD_ALLOC_IF_NULL(pk);
-#endif
 
     X509_set_version(cert, 2);
     ASN1_INTEGER_set(X509_get_serialNumber(cert), 0);
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-    X509_gmtime_adj(X509_get_notBefore(cert), 0);
-    X509_gmtime_adj(X509_get_notAfter(cert), 60 * 60 * 24 * 365 * 20); // 20 yrs
-#else
     X509_gmtime_adj(X509_getm_notBefore(cert), 0);
     X509_gmtime_adj(X509_getm_notAfter(cert), 60 * 60 * 24 * 365 * 20); // 20 yrs
-#endif
 
     X509_set_pubkey(cert, pk);
 
@@ -83,9 +64,11 @@ void IdentityManager::createCredentials(QSettings& settings)
     BUF_MEM* mem;
     BIO_get_mem_ptr(biokey, &mem);
     m_CachedPrivateKey = QByteArray(mem->data, (int)mem->length);
+    m_CachedSslKey = QSslKey();
 
     BIO_get_mem_ptr(biocert, &mem);
     m_CachedPemCert = QByteArray(mem->data, (int)mem->length);
+    m_CachedSslCert = QSslCertificate();
 
     X509_free(cert);
     EVP_PKEY_free(pk);
@@ -164,32 +147,7 @@ QSslKey
 IdentityManager::getSslKey()
 {
     if (m_CachedSslKey.isNull()) {
-        // This seemingly useless const_cast is required for old OpenSSL headers
-        // where BIO_new_mem_buf's parameter is not declared const like those on
-        // the Steam Link hardware.
-        BIO* bio = BIO_new_mem_buf(const_cast<char*>(m_CachedPrivateKey.constData()), -1);
-        THROW_BAD_ALLOC_IF_NULL(bio);
-
-        EVP_PKEY* pk = PEM_read_bio_PrivateKey(bio, nullptr, nullptr, nullptr);
-        BIO_free(bio);
-
-        bio = BIO_new(BIO_s_mem());
-        THROW_BAD_ALLOC_IF_NULL(bio);
-
-        // We must write out our PEM in the old PKCS1 format for SecureTransport
-        // on macOS/iOS to be able to read it.
-#ifdef Q_OS_DARWIN
-        PEM_write_bio_PrivateKey_traditional(bio, pk, nullptr, nullptr, 0, nullptr, 0);
-#else
-        PEM_write_bio_PrivateKey(bio, pk, nullptr, nullptr, 0, nullptr, 0);
-#endif
-
-        BUF_MEM* mem;
-        BIO_get_mem_ptr(bio, &mem);
-        m_CachedSslKey = QSslKey(QByteArray(mem->data, (int)mem->length), QSsl::Rsa);
-
-        BIO_free(bio);
-        EVP_PKEY_free(pk);
+        m_CachedSslKey = QSslKey(m_CachedPrivateKey, getSslCertificate().publicKey().algorithm());
     }
     return m_CachedSslKey;
 }

@@ -75,7 +75,7 @@ jobs:
           aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e'
       - name: Verify streaming baseline
         run: |
-          git fetch --no-tags --depth=1 origin de2467e433821664cdd2224aad8c89a625be1ad9
+          git fetch --no-tags --depth=1 origin 47de893fbbae442bfc330445a44242d311d82c1f
           python3 tests/native/check_streaming_boundary.py
           xcodebuild -version
       # Exercise process/cancellation failures before the full engine build.

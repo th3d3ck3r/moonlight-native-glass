@@ -10,6 +10,8 @@
 #include <Limelight.h>
 #include <streaming/session.h>
 
+#include <QtGlobal>
+
 #include <mach/mach_time.h>
 #import <Cocoa/Cocoa.h>
 #import <VideoToolbox/VideoToolbox.h>

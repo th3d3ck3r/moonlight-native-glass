@@ -4,6 +4,10 @@
 #include "native/nativeoverlay.h"
 #endif
 
+#include <QString>
+
+#include <string.h>
+
 using namespace Overlay;
 
 OverlayManager::OverlayManager() :
@@ -116,11 +120,14 @@ SDL_Color OverlayManager::getOverlayColor(OverlayType type)
 
 void OverlayManager::setOverlayRenderer(IOverlayRenderer* renderer)
 {
+    QWriteLocker lock(&m_OverlayRendererLock);
     m_Renderer = renderer;
 }
 
 void OverlayManager::notifyOverlayUpdated(OverlayType type)
 {
+    QReadLocker lock(&m_OverlayRendererLock);
+
     #ifdef Q_OS_MACOS
     if (nativeOverlayPresent((int)type, m_Overlays[type].enabled, m_Overlays[type].text)) {
         if (!m_NativeOverlayOwned[type] && m_Renderer) {

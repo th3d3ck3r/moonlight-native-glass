@@ -1,5 +1,17 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.3.0U — Moonlight upstream fixes
+
+Merges the 100 Moonlight (moonlight-qt) commits since our Oct 4 base, up to 47de893. Highlights for Mac:
+
+- 🖱️ macOS no longer throttles the stream's mouse updates (NSApplicationUpdateCycleEnabled).
+- 🖥️ Video always comes back after switching fullscreen, even when the window size stays the same.
+- 🎞️ Correct V-Sync waits at high frame rates, correct dropped-frame counts in the statistics, Pacer and overlay-callback race fixes, and correct Metal texture cache settings.
+- 🔐 Pairing: the pairing key is no longer cut short at a zero byte (random pairing failures), plus stricter certificate, challenge and PIN checks, and the client certificate is kept out of logs.
+- 🌐 HTTP timeouts, latest moonlight-common-c protocol fixes, audio restarts if playback fails, and gamepad fixes.
+- 🧩 Our native stats overlay hook now runs under Moonlight's new overlay renderer lock. The streaming-boundary check uses 47de893 as its stock base; see docs/UPSTREAM_SYNC.md.
+- Internal build 87.
+
 ## 🌙 1.4.2.0U — Computer home
 
 - 🏠 Each computer opens on a home page: its artwork blurred behind a large header with the computer's icon, name, state, stream resolution and frame rate, address and host details.

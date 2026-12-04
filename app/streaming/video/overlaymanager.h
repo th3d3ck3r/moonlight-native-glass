@@ -1,6 +1,7 @@
 #pragma once
 
-#include <QString>
+#include <QByteArray>
+#include <QReadWriteLock>
 
 #include "SDL_compat.h"
 #include <SDL_ttf.h>
@@ -55,6 +56,7 @@ private:
     IOverlayRenderer* m_Renderer;
     bool m_NativeOverlayOwned[OverlayMax] = {};
     QByteArray m_FontData;
+    QReadWriteLock m_OverlayRendererLock;
 };
 
 }
