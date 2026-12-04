@@ -1,5 +1,12 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.3.1U — Lighter connection screen
+
+- ⚡ The connection animation draws at the same bounded resolution as the startup animation (at most 1280×800 pixels, scaled to the window). The scene looks the same; a maximized Retina window no longer renders every physical pixel, so the GPU load matches startup.
+- 🪟 The connection status panel uses a solid surface instead of a live blur that was redone every frame.
+- ⏸️ The connection animation stops drawing while its window is minimized, hidden or fully covered.
+- Internal build 88.
+
 ## 🌙 1.4.3.0U — Moonlight upstream fixes
 
 Merges the 100 Moonlight (moonlight-qt) commits since our Oct 4 base, up to 47de893. Highlights for Mac:

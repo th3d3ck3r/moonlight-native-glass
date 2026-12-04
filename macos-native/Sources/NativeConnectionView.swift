@@ -23,6 +23,8 @@ struct NativeConnectionView: View {
     @Environment(\.crimsonGlassEnabled) private var crimson
     @State private var startedAt = Date()
     @State private var frozenAt: Date?
+    /// False while the window is minimized, hidden or fully covered: the scene then stops drawing.
+    @State private var windowVisible = true
     private var accent: Color { NativeCrimsonTheme.stageAccent(crimson) }
     private var ready: Bool { journey.phase == .connected || journey.phase == .entering }
     /// Seconds for the scene to ease into its connected state.
@@ -33,7 +35,7 @@ struct NativeConnectionView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             TimelineView(.animation(minimumInterval: 1 / 60,
-                paused: reduceMotion || journey.phase == .failed || previewTime != nil)) { timeline in
+                paused: reduceMotion || journey.phase == .failed || previewTime != nil || !windowVisible)) { timeline in
                 let sceneDate = previewTime != nil ? startedAt : frozenAt ?? timeline.date
                 let time = reduceMotion ? 8 : previewTime ?? max(0, sceneDate.timeIntervalSince(startedAt))
                 let since: Double? = journey.connectedAt.map {
@@ -86,7 +88,9 @@ struct NativeConnectionView: View {
                 }
             }
             .padding(22).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusPanel))
+            // A solid panel: a live blur over the moving scene would be redone every frame.
+            .background(NativeCrimsonTheme.stage(crimson).opacity(0.86), in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusPanel))
+            .overlay(RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusPanel).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
             .padding(.horizontal, 24).padding(.bottom, 24)
         }
         .foregroundStyle(.white)
@@ -102,6 +106,7 @@ struct NativeConnectionView: View {
             .init("apollo.retry", "Retry", "arrow.clockwise", width: 65, enabled: journey.phase == .failed && canRetry, action: retry),
             .init("apollo.cancel", journey.phase == .failed ? "Library" : "Cancel", "xmark", width: 80, action: cancel)
         ], crimson: crimson, artState: journey.phase == .failed ? .failed : ready ? .connected : .connecting).frame(width: 0, height: 0))
+        .background(NativeWindowVisibility(visible: $windowVisible).frame(width: 0, height: 0))
         .onAppear { if journey.phase == .failed { frozenAt = Date() } }
         .onChange(of: journey.phase) { _, phase in
             // A paused TimelineView can still rebuild for status/Touch Bar
@@ -887,3 +892,43 @@ private struct NativeConnectionButton: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSButton, context: Context) -> CGSize? { nsView.fittingSize }
 }
 
+
+/// Reports whether the hosting window can be seen (not minimized, hidden or
+/// fully covered), so animation can stop drawing while nobody sees it.
+struct NativeWindowVisibility: NSViewRepresentable {
+    @Binding var visible: Bool
+
+    func makeNSView(context: Context) -> NSView {
+        let view = ProbeView()
+        view.changed = { context.coordinator.report($0) }
+        return view
+    }
+    func updateNSView(_ nsView: NSView, context: Context) { context.coordinator.binding = $visible }
+    func makeCoordinator() -> Coordinator { Coordinator(binding: $visible) }
+
+    final class Coordinator {
+        var binding: Binding<Bool>
+        init(binding: Binding<Bool>) { self.binding = binding }
+        func report(_ visible: Bool) { if binding.wrappedValue != visible { binding.wrappedValue = visible } }
+    }
+
+    final class ProbeView: NSView {
+        var changed: ((Bool) -> Void)?
+        private var observer: NSObjectProtocol?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            guard let window else { return }
+            observer = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                                              object: window, queue: .main) { [weak self] _ in self?.report() }
+            report()
+        }
+        private func report() {
+            guard let window else { return }
+            changed?(window.occlusionState.contains(.visible))
+        }
+        deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}

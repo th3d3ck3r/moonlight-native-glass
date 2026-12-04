@@ -17,9 +17,10 @@ struct SmokeAccretionState {
     var icon = false
 }
 
-/// Bound the expensive procedural effect's physical pixels on Retina displays.
-/// Layout, text and controls remain at the native backing resolution.
-/// Keep the reference's aspect ratio and wall-clock timing at every size.
+/// Bound the expensive procedural effect's physical pixels on Retina displays,
+/// for the startup and connection screens alike. Layout, text and controls
+/// remain at the native backing resolution. Keep the reference's aspect ratio
+/// and wall-clock timing at every size.
 enum SmokeAccretionRenderBudget {
     static let maximumPixels = CGSize(width: 1280, height: 800)
     static func factor(size: CGSize, displayScale: CGFloat) -> CGFloat {
@@ -37,7 +38,7 @@ struct SmokeAccretionScene: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let factor = state.isBoot ? SmokeAccretionRenderBudget.factor(size: geometry.size, displayScale: displayScale) : 1
+            let factor = SmokeAccretionRenderBudget.factor(size: geometry.size, displayScale: displayScale)
             if factor > 1 {
                 let size = CGSize(width: geometry.size.width / factor, height: geometry.size.height / factor)
                 scene(size: size)
