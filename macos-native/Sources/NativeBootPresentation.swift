@@ -17,6 +17,7 @@ import SwiftUI
     private var windowNotification: NSObjectProtocol?
     private var escapeMonitor: Any?
     private var chromeTimer: Timer?
+    private var chromeObservations: [NSKeyValueObservation] = []
     private weak var watchedWindow: NSWindow?
     private var chrome: Chrome?
 
@@ -79,6 +80,16 @@ import SwiftUI
         // SwiftUI can reapply its scene chrome (title, buttons) after view
         // attachment; keep the window clean for the whole animation.
         DispatchQueue.main.async { [weak self, weak window] in self?.keepChromeHidden(window) }
+        // SwiftUI reapplies the scene's title partway through; undo it in the
+        // same call (KVO) so the "MoonlightLG" title never draws, even briefly.
+        chromeObservations = [
+            window.observe(\.titleVisibility, options: [.new]) { [weak self] window, _ in
+                MainActor.assumeIsolated { self?.keepChromeHidden(window) }
+            },
+            window.observe(\.titlebarAppearsTransparent, options: [.new]) { [weak self] window, _ in
+                MainActor.assumeIsolated { self?.keepChromeHidden(window) }
+            }
+        ]
         chromeTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self, weak window] _ in
             Task { @MainActor in self?.keepChromeHidden(window) }
         }
@@ -98,10 +109,11 @@ import SwiftUI
 
     private func keepChromeHidden(_ window: NSWindow?) {
         guard blocksLibrary, let window, watchedWindow === window else { return }
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.titlebarSeparatorStyle = .none
-        window.toolbar?.isVisible = false
+        // Only write changed values: each write notifies the observers above.
+        if !window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = true }
+        if window.titleVisibility != .hidden { window.titleVisibility = .hidden }
+        if window.titlebarSeparatorStyle != .none { window.titlebarSeparatorStyle = .none }
+        if window.toolbar?.isVisible == true { window.toolbar?.isVisible = false }
         Self.setWindowButtonsHidden(window, true)
     }
 
@@ -126,6 +138,7 @@ import SwiftUI
         completion?.cancel(); completion = nil
         fadeCompletion?.cancel(); fadeCompletion = nil
         chromeTimer?.invalidate(); chromeTimer = nil
+        chromeObservations.forEach { $0.invalidate() }; chromeObservations = []
         if let window = watchedWindow { Self.setWindowButtonsHidden(window, false) }
         if let window = watchedWindow, let chrome {
             let frame = window.frame // Preserve the user's latest size/position.

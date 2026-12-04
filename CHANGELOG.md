@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.1.4U — No title flash at startup
+
+- 🪟 Fixed "MoonlightLG" flashing in the top-left corner during the startup animation: the window re-showed its title partway through and it was only hidden again a moment later. The title is now kept hidden the instant it changes.
+- Internal build 83.
+
 ## 🌙 1.4.1.3U — Full-window connection screen
 
 - 🪟 The connection screen no longer leaves an empty title bar: the scene fills the whole window, edge to edge, with the status panel floating over the bottom. The window's normal title bar returns when the stream starts.
