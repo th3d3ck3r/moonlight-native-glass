@@ -1,5 +1,12 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.2.0U — Computer home
+
+- 🏠 Each computer opens on a home page: its artwork blurred behind a large header with the computer's icon, name, state, stream resolution and frame rate, address and host details.
+- ▶️ One main button does the right thing for the computer: **Connect to Desktop**, play the running app, **Resume** the current stream, **Pair Computer** or **Wake Computer**. Round buttons beside it open Settings and the computer's actions (details, rename, wake, quit, reorder, remove).
+- 🔲 The **Apps** section has a card size slider, which replaces Card Size in Library Options. HDR games show an HDR badge.
+- Internal build 86.
+
 ## 🌙 1.4.1.5 — Recordings, customization and one window
 
 Stable release of the 1.3.12.0U–1.4.1.5U work (and the unpublished 1.3.11.0).

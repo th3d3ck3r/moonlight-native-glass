@@ -211,7 +211,7 @@ import XCTest
         let about = app.descendants(matching: .any)["native-about"].firstMatch
         XCTAssertTrue(about.waitForExistence(timeout: 10))
         XCTAssertTrue(about.staticTexts.matching(NSPredicate(format: "value == %@ OR label == %@", "MoonlightLG", "MoonlightLG")).firstMatch.exists)
-        XCTAssertTrue(about.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "1.4.1.5", "1.4.1.5")).firstMatch.exists)
+        XCTAssertTrue(about.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "1.4.2.0U", "1.4.2.0U")).firstMatch.exists)
         XCTAssertTrue(about.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Moonlight Qt 6.2.0")).firstMatch.exists)
         let shot = XCTAttachment(screenshot: about.screenshot())
         shot.name = "moonlightlg-about-version"; shot.lifetime = .keepAlways; add(shot)
@@ -250,6 +250,9 @@ import XCTest
                 resolution.click()
                 app.menuItems["1080p"].click()
                 XCTAssertEqual(resolution.value as? String, "1080p")
+            }
+            if screen == "main-dark" {
+                XCTAssertTrue(window.buttons["library-hero-play"].exists, "Computer home must offer Connect to Desktop")
             }
             if screen == "settings-recording" {
                 XCTAssertTrue(window.descendants(matching: .any)["recording-enabled"].firstMatch.exists, "Recording opt-in missing")

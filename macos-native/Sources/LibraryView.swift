@@ -196,9 +196,6 @@ struct LibraryView: View {
                     Picker("Sort Games", selection: $gameSort) {
                         Text("Host Order").tag("host"); Text("Name").tag("name"); Text("Recently Played").tag("recent")
                     }
-                    Picker("Card Size", selection: $cardSize) {
-                        Text("Small").tag("small"); Text("Medium").tag("medium"); Text("Large").tag("large")
-                    }
                 } label: { Label("Library Options", systemImage: "line.3.horizontal.decrease.circle") }
                 .help("Game library options")
                 SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Streaming settings")
@@ -270,69 +267,131 @@ struct LibraryView: View {
         Binding(get: { store.quitRequired != nil }, set: { if !$0 { store.dismissQuitConfirmation() } })
     }
 
+    /// A computer's home: a header with its backdrop, details and main action,
+    /// then its apps.
     private func library(_ computer: Computer) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: "desktopcomputer").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(computer.name).font(.title2).fontWeight(.semibold).lineLimit(1)
-                    Label(computer.status, systemImage: computer.online ? "checkmark.circle" : "network.slash")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if computer.online && !computer.unknown && !computer.paired {
-                    NativePrimaryButton(title: "Pair Computer", symbol: "link") { store.pair(computer) }.disabled(!controlsEnabled)
-                } else if !computer.online && !computer.unknown {
-                    Button("Wake Computer") { store.send("wake", ["host": computer.id]) }.disabled(!controlsEnabled)
-                }
-            }.padding(24)
-            if computer.unknown {
-                VStack(spacing: 12) {
-                    ProgressView()
-                    Text("Checking Connection…").font(.headline)
-                    Text("Contacting your computer's streaming service.").foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if !computer.online {
-                empty("Computer Offline", "Start the host's streaming service and check Local Network permission in System Settings.", symbol: "network.slash")
-            } else if !computer.paired {
-                empty("Pair Your Computer", "Pair with Sunshine or a compatible host to see your games and apps.", symbol: "link")
-            } else if !computer.supported {
-                empty("Host Version Not Supported", "Update the streaming service on your computer, then refresh its connection.", symbol: "exclamationmark.triangle")
-            } else if games.isEmpty {
-                empty(search.isEmpty ? "No Games Yet" : "No Matching Games", search.isEmpty ? "Your host's app list will appear here when available. Use Refresh to check again." : "Try a different search.", symbol: "gamecontroller")
-            } else {
-                GeometryReader { geometry in
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: LibraryPreferences.cardWidth(cardSize),
-                                                              maximum: LibraryPreferences.cardWidth(cardSize) * 1.43), spacing: 20)], spacing: 24) {
-                            ForEach(games) { game in
-                                let resumable = store.isStreaming(computer, game)
-                                Button { if resumable { store.restoreStreamWindow() } else { store.startStream(computer, game: game) } } label: {
-                                    GameCard(game: game, running: computer.runningApp == game.id, favorite: isFavorite(computer, game))
-                                        .padding(4)
-                                        .overlay(RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusPanel).strokeBorder(focusedGame == game.id ? NativeCrimsonTheme.tint(crimson) : .clear, lineWidth: 2))
-                                }
-                                .buttonStyle(.plain)
-                                .focused($focusedGame, equals: game.id)
-                                .onMoveCommand { moveGames($0) }
-                                .help(resumable ? "Return to the \(game.name) stream" : "Stream \(game.name)")
-                                .onAppear { store.requestArtwork(computer, game: game) }
-                                // The game being streamed stays clickable: it brings the stream back.
-                                .disabled(!resumable && (!controlsEnabled || !computer.supported))
-                                .contextMenu {
-                                    Button("Stream \(game.name)") { store.startStream(computer, game: game) }.disabled(!controlsEnabled)
-                                    Button(isFavorite(computer, game) ? "Remove from Favorites" : "Add to Favorites") { toggleFavorite(computer, game) }
-                                    Button(game.hidden ? "Show Game" : "Hide Game") {
-                                        store.send("hideGame", ["host": computer.id, "app": game.id, "hidden": !game.hidden])
-                                    }.disabled(!controlsEnabled)
-                                    if computer.runningApp == game.id { Button("Quit App…", role: .destructive) { quitApp = computer }.disabled(!controlsEnabled) }
-                                }
-                            }
-                        }.padding(.horizontal, 24).padding(.bottom, 24)
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ComputerHero(computer: computer, summary: summary(computer), backdrop: backdropArtwork(computer)) {
+                        heroAction(computer)
+                        SettingsLink { HeroCircleLabel(symbol: "slider.horizontal.3") }
+                            .buttonStyle(.plain).help("Streaming settings")
+                        Menu { computerActions(computer) } label: { HeroCircleLabel(symbol: "ellipsis") }
+                            .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+                            .help("More actions for \(computer.name)")
                     }
-                    .onAppear { columnCount = columns(geometry.size.width) }
-                    .onChange(of: geometry.size.width) { _, width in columnCount = columns(width) }
-                    .onChange(of: cardSize) { _, _ in columnCount = columns(geometry.size.width) }
+                    apps(computer)
+                }
+            }
+            .onAppear { columnCount = columns(geometry.size.width) }
+            .onChange(of: geometry.size.width) { _, width in columnCount = columns(width) }
+            .onChange(of: cardSize) { _, _ in columnCount = columns(geometry.size.width) }
+        }
+    }
+
+    /// The header's second line: state, then the stream resolution and frame rate.
+    private func summary(_ computer: Computer) -> String {
+        let width = (store.values["width"] as? NSNumber)?.intValue ?? 1920
+        let height = (store.values["height"] as? NSNumber)?.intValue ?? 1080
+        let fps = (store.values["fps"] as? NSNumber)?.intValue ?? 60
+        return "\(computer.status) · \(width)×\(height) · \(fps) fps"
+    }
+
+    /// Desktop's artwork, else the first game with artwork, blurred behind the header.
+    private func backdropArtwork(_ computer: Computer) -> String {
+        let withArtwork = computer.apps.filter { !$0.artwork.isEmpty && !$0.hidden }
+        return (withArtwork.first { $0.name == "Desktop" } ?? withArtwork.first)?.artwork ?? ""
+    }
+
+    /// The header's main button: resume, connect to Desktop or the running app,
+    /// pair or wake, matching the computer's state.
+    @ViewBuilder private func heroAction(_ computer: Computer) -> some View {
+        let visible = computer.apps.filter { !$0.hidden || $0.id == computer.runningApp }
+        if let streaming = computer.apps.first(where: { store.isStreaming(computer, $0) }) {
+            HeroPrimaryButton(title: "Resume \(streaming.name)", symbol: "play.fill") { store.restoreStreamWindow() }
+                .accessibilityIdentifier("library-hero-resume")
+        } else if computer.unknown {
+            HeroPrimaryButton(title: "Checking Connection…", symbol: "hourglass") {}.disabled(true)
+        } else if !computer.online {
+            HeroPrimaryButton(title: "Wake Computer", symbol: "power") { store.send("wake", ["host": computer.id]) }
+                .disabled(!controlsEnabled)
+        } else if !computer.paired {
+            HeroPrimaryButton(title: "Pair Computer", symbol: "link") { store.pair(computer) }.disabled(!controlsEnabled)
+        } else if let target = visible.first(where: { $0.id == computer.runningApp }) ?? visible.first(where: { $0.name == "Desktop" }) ?? games.first {
+            HeroPrimaryButton(title: target.name == "Desktop" ? "Connect to Desktop" : "Play \(target.name)", symbol: "play.fill") {
+                store.startStream(computer, game: target)
+            }
+            .disabled(!controlsEnabled || !computer.supported)
+            .accessibilityIdentifier("library-hero-play")
+        }
+    }
+
+    @ViewBuilder private func apps(_ computer: Computer) -> some View {
+        if computer.unknown {
+            VStack(spacing: 12) {
+                ProgressView()
+                Text("Checking Connection…").font(.headline)
+                Text("Contacting your computer's streaming service.").foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, minHeight: 280)
+        } else if !computer.online {
+            empty("Computer Offline", "Start the host's streaming service and check Local Network permission in System Settings.", symbol: "network.slash")
+        } else if !computer.paired {
+            empty("Pair Your Computer", "Pair with Sunshine or a compatible host to see your games and apps.", symbol: "link")
+        } else if !computer.supported {
+            empty("Host Version Not Supported", "Update the streaming service on your computer, then refresh its connection.", symbol: "exclamationmark.triangle")
+        } else {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Text("Apps").font(.title2.weight(.semibold))
+                    Spacer()
+                    HStack(spacing: 8) {
+                        Image(systemName: "square.grid.3x3").foregroundStyle(.secondary)
+                        Slider(value: cardSizeStep, in: 0...2, step: 1).frame(width: 110).controlSize(.small)
+                        Image(systemName: "square.grid.2x2").foregroundStyle(.secondary)
+                    }
+                    .help("Card size").accessibilityElement(children: .combine).accessibilityLabel("Card size")
+                }
+                if games.isEmpty {
+                    empty(search.isEmpty ? "No Games Yet" : "No Matching Games", search.isEmpty ? "Your host's app list will appear here when available. Use Refresh to check again." : "Try a different search.", symbol: "gamecontroller")
+                } else {
+                    gameGrid(computer)
+                }
+            }.padding(.horizontal, 40).padding(.vertical, 28)
+        }
+    }
+
+    /// Card size as a slider position: small, medium, large.
+    private var cardSizeStep: Binding<Double> {
+        let sizes = ["small", "medium", "large"]
+        return Binding(get: { Double(sizes.firstIndex(of: cardSize) ?? 1) },
+                       set: { cardSize = sizes[min(2, max(0, Int($0.rounded())))] })
+    }
+
+    private func gameGrid(_ computer: Computer) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: LibraryPreferences.cardWidth(cardSize),
+                                              maximum: LibraryPreferences.cardWidth(cardSize) * 1.43), spacing: 20)], spacing: 24) {
+            ForEach(games) { game in
+                let resumable = store.isStreaming(computer, game)
+                Button { if resumable { store.restoreStreamWindow() } else { store.startStream(computer, game: game) } } label: {
+                    GameCard(game: game, running: computer.runningApp == game.id, favorite: isFavorite(computer, game))
+                        .padding(4)
+                        .overlay(RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusPanel).strokeBorder(focusedGame == game.id ? NativeCrimsonTheme.tint(crimson) : .clear, lineWidth: 2))
+                }
+                .buttonStyle(.plain)
+                .focused($focusedGame, equals: game.id)
+                .onMoveCommand { moveGames($0) }
+                .help(resumable ? "Return to the \(game.name) stream" : "Stream \(game.name)")
+                .onAppear { store.requestArtwork(computer, game: game) }
+                // The game being streamed stays clickable: it brings the stream back.
+                .disabled(!resumable && (!controlsEnabled || !computer.supported))
+                .contextMenu {
+                    Button("Stream \(game.name)") { store.startStream(computer, game: game) }.disabled(!controlsEnabled)
+                    Button(isFavorite(computer, game) ? "Remove from Favorites" : "Add to Favorites") { toggleFavorite(computer, game) }
+                    Button(game.hidden ? "Show Game" : "Hide Game") {
+                        store.send("hideGame", ["host": computer.id, "app": game.id, "hidden": !game.hidden])
+                    }.disabled(!controlsEnabled)
+                    if computer.runningApp == game.id { Button("Quit App…", role: .destructive) { quitApp = computer }.disabled(!controlsEnabled) }
                 }
             }
         }
@@ -366,7 +425,7 @@ struct LibraryView: View {
 
     private func empty(_ title: String, _ description: String, symbol: String) -> some View {
         ContentUnavailableView { Label(title, systemImage: symbol) } description: { Text(description).frame(maxWidth: 430) }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 280, maxHeight: .infinity)
     }
     private var statusBar: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -410,7 +469,7 @@ struct LibraryView: View {
     }
     /// Grid columns at this width, for arrow-key and controller navigation.
     private func columns(_ width: CGFloat) -> Int {
-        max(1, Int((width - 28) / (LibraryPreferences.cardWidth(cardSize) + 20)))
+        max(1, Int((width - 88) / (LibraryPreferences.cardWidth(cardSize) + 20)))
     }
     private func moveGames(_ direction: MoveCommandDirection) {
         guard !games.isEmpty else { return }
@@ -503,7 +562,7 @@ struct GameCard: View {
             Text(game.name).font(.headline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             if running { Label("Running", systemImage: "play.fill").font(.caption).foregroundStyle(.secondary) }
             else if game.hidden { Label("Hidden", systemImage: "eye.slash").font(.caption).foregroundStyle(.secondary) }
-            else if game.hdr { Text("HDR supported").font(.caption).foregroundStyle(.secondary) }
+            else if game.hdr { Label("HDR", systemImage: "sun.max").font(.caption).foregroundStyle(.secondary) }
         }
         .contentShape(Rectangle())
         .onHover { hover = $0 }
@@ -515,5 +574,109 @@ struct GameCard: View {
             guard !Task.isCancelled, let data else { return }
             artwork = NSImage(data: data)
         }
+    }
+}
+
+/// The top of a computer's home: its artwork blurred behind, icon, name,
+/// summary, address and host details, and the actions.
+struct ComputerHero<Actions: View>: View {
+    let computer: Computer
+    let summary: String
+    let backdrop: String
+    @ViewBuilder let actions: Actions
+    @Environment(\.crimsonGlassEnabled) private var crimson
+    @State private var artwork: NSImage?
+
+    private var details: [(symbol: String, text: String)] {
+        var list: [(symbol: String, text: String)] = []
+        if !computer.address.isEmpty { list.append(("network", computer.address)) }
+        if !computer.localAddress.isEmpty && computer.localAddress != computer.address { list.append(("house", "Local \(computer.localAddress)")) }
+        if !computer.gpu.isEmpty { list.append(("cpu", computer.gpu)) }
+        if !computer.serverVersion.isEmpty { list.append(("server.rack", "Host \(computer.serverVersion)")) }
+        return list
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: "desktopcomputer").font(.system(size: 30, weight: .medium))
+                .foregroundStyle(NativeCrimsonTheme.tint(crimson))
+                .frame(width: 68, height: 68)
+                .background(NativeCrimsonTheme.tint(crimson).opacity(0.18), in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusPanel))
+                .accessibilityHidden(true)
+            Text(computer.name).font(.system(size: 40, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+            Label(summary, systemImage: computer.online ? "checkmark.circle" : "network.slash")
+                .font(.title3).foregroundStyle(.secondary)
+            if !details.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(details.indices, id: \.self) { index in
+                            Label(details[index].text, systemImage: details[index].symbol)
+                                .font(.callout).lineLimit(1).textSelection(.enabled)
+                                .padding(.horizontal, 11).padding(.vertical, 5)
+                                .background(NativeCrimsonTheme.cardColor(crimson).opacity(0.8), in: Capsule())
+                                .overlay(Capsule().strokeBorder(NativeCrimsonTheme.borderColor(crimson), lineWidth: 0.5))
+                        }
+                    }
+                }
+            }
+            HStack(spacing: 12) { actions }.padding(.top, 6)
+        }
+        .padding(.horizontal, 40).padding(.top, 40).padding(.bottom, 32)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { backdropLayer }
+        .clipped()
+        .task(id: backdrop) {
+            artwork = nil
+            guard let url = URL(string: backdrop), url.isFileURL else { return }
+            let data = await Task.detached(priority: .utility) { try? Data(contentsOf: url, options: .mappedIfSafe) }.value
+            guard !Task.isCancelled, let data else { return }
+            artwork = NSImage(data: data)
+        }
+    }
+
+    private var backdropLayer: some View {
+        ZStack {
+            NativeCrimsonTheme.surfaceColor(crimson)
+            if let artwork {
+                Image(nsImage: artwork).resizable().scaledToFill().blur(radius: 48).opacity(0.5)
+            } else {
+                RadialGradient(colors: [NativeCrimsonTheme.tint(crimson).opacity(0.28), .clear], center: .topTrailing, startRadius: 0, endRadius: 520)
+            }
+            // Fade into the page so the apps below sit on the normal surface.
+            LinearGradient(colors: [.clear, NativeCrimsonTheme.surfaceColor(crimson)], startPoint: .center, endPoint: .bottom)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The header's main action: a large rounded button.
+struct HeroPrimaryButton: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+    @Environment(\.crimsonGlassEnabled) private var crimson
+    @Environment(\.isEnabled) private var enabled
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).font(.title3.weight(.semibold)).lineLimit(1)
+                .padding(.horizontal, 26).padding(.vertical, 13)
+                .foregroundStyle(.white)
+                .background(NativeCrimsonTheme.tint(crimson).opacity(enabled ? 1 : 0.45), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A round secondary button in the header.
+struct HeroCircleLabel: View {
+    let symbol: String
+    @Environment(\.crimsonGlassEnabled) private var crimson
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
+            .frame(width: 48, height: 48)
+            .background(NativeCrimsonTheme.cardColor(crimson).opacity(0.85), in: Circle())
+            .overlay(Circle().strokeBorder(NativeCrimsonTheme.borderColor(crimson), lineWidth: 0.5))
+            .contentShape(Circle())
     }
 }
