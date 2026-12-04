@@ -58,6 +58,18 @@ struct Recording: Identifiable, Hashable {
 struct RecordingDetails: Codable, Hashable {
     var duration: Double
     var hdr: Bool
+    // For the Recordings header; nil in details cached before 1.4.5.0U (read again then).
+    var width: Int? = nil
+    var height: Int? = nil
+    var fps: Double? = nil
+    var codec: String? = nil
+
+    /// "1920×1080 · 60 fps"
+    var formatText: String? {
+        guard let width, let height, width > 0, height > 0 else { return nil }
+        guard let fps, fps > 0 else { return "\(width)×\(height)" }
+        return "\(width)×\(height) · \(Int(fps.rounded())) fps"
+    }
 }
 
 /// A group of recordings, for example one host, with sections such as games.
@@ -303,7 +315,7 @@ struct RecordingSection: Identifiable {
                          kept: RecordingSeekOptimizer.readAttribute(url, keepAttribute) != nil)
     }
 
-    // MARK: Details (duration, HDR)
+    // MARK: Details (duration, HDR, format)
 
     private func loadDetails() {
         detailsTask?.cancel()
@@ -633,19 +645,41 @@ actor RecordingMediaCache {
 
     func details(for item: Recording) async -> RecordingDetails? {
         let file = folder.appendingPathComponent(Self.key(item) + ".json")
-        if let data = try? Data(contentsOf: file), let cached = try? JSONDecoder().decode(RecordingDetails.self, from: data) {
+        if let data = try? Data(contentsOf: file), let cached = try? JSONDecoder().decode(RecordingDetails.self, from: data),
+           cached.width != nil {
             return cached
         }
         let asset = AVURLAsset(url: item.url)
         guard let duration = try? await asset.load(.duration) else { return nil }
-        var hdr = item.hdrLabel
-        if let track = try? await asset.loadTracks(withMediaType: .video).first,
-           let characteristics = try? await track.load(.mediaCharacteristics) {
-            hdr = hdr || characteristics.contains(.containsHDRVideo)
+        var details = RecordingDetails(duration: CMTimeGetSeconds(duration).isFinite ? CMTimeGetSeconds(duration) : 0, hdr: item.hdrLabel)
+        if let track = try? await asset.loadTracks(withMediaType: .video).first {
+            if let characteristics = try? await track.load(.mediaCharacteristics) {
+                details.hdr = details.hdr || characteristics.contains(.containsHDRVideo)
+            }
+            if let size = try? await track.load(.naturalSize), let transform = try? await track.load(.preferredTransform) {
+                let shown = size.applying(transform)
+                details.width = Int(abs(shown.width).rounded()); details.height = Int(abs(shown.height).rounded())
+            }
+            if let rate = try? await track.load(.nominalFrameRate), rate > 0 { details.fps = Double(rate) }
+            if let format = try? await track.load(.formatDescriptions).first {
+                details.codec = Self.codecName(CMFormatDescriptionGetMediaSubType(format))
+            }
         }
-        let details = RecordingDetails(duration: CMTimeGetSeconds(duration).isFinite ? CMTimeGetSeconds(duration) : 0, hdr: hdr)
         if let data = try? JSONEncoder().encode(details) { try? data.write(to: file, options: .atomic) }
         return details
+    }
+
+    static func codecName(_ code: FourCharCode) -> String {
+        switch code {
+        case kCMVideoCodecType_HEVC, FourCharCode(0x68657631) /* hev1 */: return "HEVC"
+        case kCMVideoCodecType_H264: return "H.264"
+        case FourCharCode(0x61763031) /* av01 */: return "AV1"
+        case kCMVideoCodecType_AppleProRes422, kCMVideoCodecType_AppleProRes422HQ, kCMVideoCodecType_AppleProRes422LT,
+             kCMVideoCodecType_AppleProRes422Proxy, kCMVideoCodecType_AppleProRes4444, kCMVideoCodecType_AppleProRes4444XQ: return "ProRes"
+        default:
+            let bytes = [24, 16, 8, 0].map { UInt8((code >> $0) & 0xff) }
+            return String(bytes: bytes, encoding: .ascii)?.trimmingCharacters(in: .whitespaces).uppercased() ?? "Video"
+        }
     }
 
     /// Removes cache files unused for 30 days.

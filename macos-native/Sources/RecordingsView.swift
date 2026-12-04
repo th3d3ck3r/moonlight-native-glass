@@ -38,6 +38,8 @@ struct RecordingsView: View {
     @State private var renaming: Recording?
     @State private var pendingDelete: [Recording] = []
     @State private var notice: String?
+    /// The clip shown in the header (click a clip); nil means the newest.
+    @State private var featuredURL: URL?
 
     var body: some View {
         ZStack {
@@ -66,11 +68,15 @@ struct RecordingsView: View {
 
     private var browser: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
             content
             if selecting { selectionBar }
         }
+    }
+
+    /// The clicked clip, else the newest finished one, else the newest.
+    private var featured: Recording? {
+        if let featuredURL, let item = library.items.first(where: { $0.url == featuredURL }) { return item }
+        return library.items.filter { !$0.recording }.max(by: { $0.date < $1.date }) ?? library.items.max(by: { $0.date < $1.date })
     }
 
     private var summary: String {
@@ -81,12 +87,12 @@ struct RecordingsView: View {
         return count == 1 ? "1 clip · \(total.fileSizeText)" : "\(count) clips · \(total.fileSizeText)"
     }
 
-    private var header: some View {
+    /// The heading over the clips, with the grouping, sort, layout and selection controls.
+    private var clipsBar: some View {
         HStack(spacing: 12) {
-            Image(systemName: "play.rectangle.on.rectangle").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Recordings").font(.title2).fontWeight(.semibold)
-                Text(summary).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(library.items.isEmpty ? "Recordings" : "Clips").font(.title2.weight(.semibold))
+                Text(summary).font(.callout).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
             }
             Spacer()
             Picker("Group", selection: $grouping) {
@@ -110,13 +116,15 @@ struct RecordingsView: View {
             Button { library.revealFolder() } label: { Label("Show Folder", systemImage: "folder") }
                 .labelStyle(.iconOnly).help("Show the recordings folder in Finder")
         }
-        .padding(.horizontal, 24).padding(.vertical, 18)
+        .padding(.horizontal, 40).padding(.top, 8).padding(.bottom, 4)
     }
 
     @ViewBuilder private var content: some View {
         if !library.scanned {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if library.items.isEmpty {
+            clipsBar.padding(.top, 18)
+            Divider()
             ContentUnavailableView {
                 Label("No Recordings Yet", systemImage: "record.circle")
             } description: {
@@ -125,13 +133,19 @@ struct RecordingsView: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let shown = groups
-            if shown.isEmpty {
-                ContentUnavailableView.search(text: search).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
+            GeometryReader { geometry in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 30) {
-                        ForEach(shown) { group in groupView(group) }
-                    }.padding(.horizontal, 24).padding(.vertical, 20)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let featured { hero(featured, width: geometry.size.width) }
+                        clipsBar
+                        if shown.isEmpty {
+                            ContentUnavailableView.search(text: search).frame(maxWidth: .infinity, minHeight: 240)
+                        } else {
+                            LazyVStack(alignment: .leading, spacing: 30) {
+                                ForEach(shown) { group in groupView(group) }
+                            }.padding(.horizontal, 40).padding(.vertical, 20)
+                        }
+                    }
                 }
             }
         }
@@ -169,11 +183,13 @@ struct RecordingsView: View {
     private func cell(_ item: Recording, compact: Bool) -> some View {
         Button { open(item) } label: {
             RecordingCard(item: item, details: library.details[item.url], progress: library.seekProgress(for: item),
-                          streaming: library.streaming, selecting: selecting, selected: selection.contains(item.url), compact: compact)
+                          streaming: library.streaming, selecting: selecting,
+                          selected: selecting ? selection.contains(item.url) : featured?.url == item.url, compact: compact)
         }
         .buttonStyle(.plain)
-        .disabled(item.recording && !selecting)
-        .help(item.recording ? "Still recording" : (selecting ? "Select \(item.name)" : "Play \(item.name)"))
+        // Click shows the clip in the header; double-click plays it.
+        .simultaneousGesture(TapGesture(count: 2).onEnded { if !selecting && !item.recording { library.play(item) } })
+        .help(item.recording ? "Still recording" : (selecting ? "Select \(item.name)" : "Show \(item.name) in the header · double-click to play"))
         .contextMenu { actions(item) }
     }
 
@@ -191,7 +207,23 @@ struct RecordingsView: View {
         if selecting {
             if selection.contains(item.url) { selection.remove(item.url) } else if !item.recording { selection.insert(item.url) }
         } else {
-            library.play(item)
+            withAnimation(NativeCrimsonTheme.motion(0.25)) { featuredURL = item.url }
+        }
+    }
+
+    // MARK: Header
+
+    private func hero(_ item: Recording, width: CGFloat) -> some View {
+        RecordingHero(library: library, item: item, details: library.details[item.url],
+                      newest: featuredURL == nil || featuredURL == library.items.max(by: { $0.date < $1.date })?.url, width: width) {
+            HeroPrimaryButton(title: "Play", symbol: "play.fill") { library.play(item) }
+                .disabled(item.recording)
+                .accessibilityIdentifier("recordings-hero-play")
+            Button { library.reveal([item]) } label: { HeroCircleLabel(symbol: "folder") }
+                .buttonStyle(.plain).help("Show in Finder")
+            Menu { actions(item) } label: { HeroCircleLabel(symbol: "ellipsis") }
+                .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+                .help("More actions for \(item.name)")
         }
     }
 
@@ -625,5 +657,61 @@ struct PlayerSurface: NSViewRepresentable {
     func updateNSView(_ view: AVPlayerView, context: Context) {
         if view.player !== controller.player { view.player = controller.player }
         controller.view = view
+    }
+}
+
+/// The Recordings header: the shown clip's thumbnail frosted behind its game,
+/// host, date and length, and file details where a computer shows addresses.
+struct RecordingHero<Actions: View>: View {
+    @ObservedObject var library: RecordingLibrary
+    let item: Recording
+    let details: RecordingDetails?
+    let newest: Bool
+    let width: CGFloat
+    @ViewBuilder let actions: Actions
+    @State private var picture: NSImage?
+    @State private var pictureID = UUID().uuidString
+
+    private var title: String { item.game == Recording.unknownGame ? item.name : item.game }
+    private var summary: String {
+        var parts: [String] = []
+        if item.host != Recording.unknownHost { parts.append(item.host) }
+        parts.append(item.date.formatted(date: .abbreviated, time: .shortened))
+        if let duration = details?.duration, duration > 0 { parts.append(duration.durationText) }
+        return parts.joined(separator: " · ")
+    }
+    private var chips: [NativeHeroChip] {
+        var list: [NativeHeroChip] = []
+        if item.recording { list.append(.init(symbol: "record.circle", text: "Recording…", tinted: true)) }
+        if item.replay { list.append(.init(symbol: "gobackward", text: "Replay", tinted: true)) }
+        if item.kept { list.append(.init(symbol: "pin.fill", text: "Kept", tinted: true)) }
+        if let format = details?.formatText { list.append(.init(symbol: "film", text: format)) }
+        let codec = [details?.codec, item.quality].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        if !codec.isEmpty { list.append(.init(symbol: "square.stack.3d.up", text: codec)) }
+        if details?.hdr ?? item.hdrLabel { list.append(.init(symbol: "sun.max", text: "HDR")) }
+        list.append(.init(symbol: "internaldrive", text: item.size.fileSizeText))
+        list.append(.init(symbol: "doc", text: item.url.lastPathComponent))
+        let folder = item.url.deletingLastPathComponent().path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        list.append(.init(symbol: "folder", text: folder.hasPrefix(home) ? "~" + folder.dropFirst(home.count) : folder))
+        return list
+    }
+
+    var body: some View {
+        NativeHero(symbol: "film", caption: newest ? "Latest recording" : "Selected recording", title: title, summary: summary,
+                   chips: chips, picture: picture, pictureID: pictureID, width: width) { actions }
+        // Width in 100 pt steps, so resizing does not re-blur every frame.
+        .task(id: "\(RecordingMediaCache.key(item))|\(library.streaming)|\(item.recording)|\(Int(width / 100))") {
+            // Thumbnails are not made while streaming or while the file is still being written.
+            guard !library.streaming, !item.recording,
+                  let thumbnail = await RecordingMediaCache.shared.thumbnail(for: item) else { return }
+            let key = RecordingMediaCache.key(item)
+            let shownWidth = width
+            let next = await Task.detached(priority: .userInitiated) {
+                FrostedPicture.image(thumbnail, key: "recording/" + key, radius: 25, displayWidth: shownWidth)
+            }.value
+            guard !Task.isCancelled, let next, next !== picture else { return }
+            withAnimation(NativeCrimsonTheme.motion(0.6)) { picture = next; pictureID = UUID().uuidString }
+        }
     }
 }

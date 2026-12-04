@@ -577,52 +577,53 @@ struct GameCard: View {
     }
 }
 
-/// The top of a computer's home: a frosted picture of the computer behind its
-/// icon, name, summary, address and host details, and the actions. Layout
-/// inspired by Moonlight macOS Enhanced (github.com/skyhua0224/moonlight-macos-enhanced).
-struct ComputerHero<Actions: View>: View {
-    let computer: Computer
+/// A page header: a frosted picture behind an icon, caption, large title,
+/// summary, detail chips and actions, fading into the page below. Shared by
+/// the computer page and Recordings. Layout inspired by Moonlight macOS Enhanced
+/// (github.com/skyhua0224/moonlight-macos-enhanced).
+struct NativeHeroChip {
+    let symbol: String?
+    let text: String
+    /// Status badges (Replay, Kept, …) use the accent.
+    var tinted = false
+}
+
+struct NativeHero<Actions: View>: View {
+    let symbol: String
+    var caption: String? = nil
+    let title: String
     let summary: String
+    var summarySymbol: String? = nil
+    let chips: [NativeHeroChip]
+    let picture: NSImage?
+    /// Changes with every new picture, so the old one fades out as the new one fades in.
+    let pictureID: String
     let width: CGFloat
-    var refresh = 0
     @ViewBuilder let actions: Actions
     @Environment(\.crimsonGlassEnabled) private var crimson
-    @State private var picture: NSImage?
-    /// Changes with every new picture, so the old one fades out as the new one fades in.
-    @State private var pictureID = UUID()
 
-    private var details: [(symbol: String, text: String)] {
-        var list: [(symbol: String, text: String)] = []
-        if !computer.address.isEmpty { list.append(("network", computer.address)) }
-        if !computer.localAddress.isEmpty && computer.localAddress != computer.address { list.append(("house", "Local \(computer.localAddress)")) }
-        if !computer.gpu.isEmpty { list.append(("cpu", computer.gpu)) }
-        if !computer.serverVersion.isEmpty { list.append(("server.rack", "Host \(computer.serverVersion)")) }
-        return list
-    }
     /// About a third of the window, like a wallpaper banner.
     private var height: CGFloat { min(500, max(340, width * 0.36)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Spacer(minLength: 0)
-            Image(systemName: "desktopcomputer").font(.system(size: 30, weight: .medium))
+            Image(systemName: symbol).font(.system(size: 30, weight: .medium))
                 .foregroundStyle(NativeCrimsonTheme.tint(crimson))
                 .frame(width: 68, height: 68)
                 .background(NativeCrimsonTheme.tint(crimson).opacity(0.18), in: RoundedRectangle(cornerRadius: NativeCrimsonTheme.radiusPanel))
                 .accessibilityHidden(true)
-            Text(computer.name).font(.system(size: 40, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
-            Label(summary, systemImage: computer.online ? "checkmark.circle" : "network.slash")
-                .font(.title3).foregroundStyle(.secondary)
-            if !details.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                if let caption { Text(caption).font(.callout).foregroundStyle(.secondary) }
+                Text(title).font(.system(size: 40, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            Group {
+                if let summarySymbol { Label(summary, systemImage: summarySymbol) } else { Text(summary) }
+            }.font(.title3).foregroundStyle(.secondary).lineLimit(1)
+            if !chips.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(details.indices, id: \.self) { index in
-                            Label(details[index].text, systemImage: details[index].symbol)
-                                .font(.callout).lineLimit(1).textSelection(.enabled)
-                                .padding(.horizontal, 11).padding(.vertical, 5)
-                                .background(NativeCrimsonTheme.cardColor(crimson).opacity(0.8), in: Capsule())
-                                .overlay(Capsule().strokeBorder(NativeCrimsonTheme.borderColor(crimson), lineWidth: 0.5))
-                        }
+                        ForEach(chips.indices, id: \.self) { index in chip(chips[index]) }
                     }
                 }
             }
@@ -632,20 +633,24 @@ struct ComputerHero<Actions: View>: View {
         .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
         .background { backdropLayer }
         .clipped()
-        // Width in 100 pt steps, so resizing does not re-blur every frame.
-        .task(id: "\(computer.id)/\(computer.apps.map(\.artwork).joined())/\(refresh)/\(Int(width / 100))") {
-            let next = await ComputerBackdrop.load(computer, displayWidth: width, grey: !computer.online && !computer.unknown)
-            guard !Task.isCancelled else { return }
-            guard next !== picture else { return }
-            withAnimation(NativeCrimsonTheme.motion(0.8)) { picture = next; pictureID = UUID() }
+    }
+
+    @ViewBuilder private func chip(_ chip: NativeHeroChip) -> some View {
+        Group {
+            if let symbol = chip.symbol { Label(chip.text, systemImage: symbol) } else { Text(chip.text) }
         }
+        .font(.callout).lineLimit(1).textSelection(.enabled)
+        .foregroundStyle(chip.tinted ? NativeCrimsonTheme.tint(crimson) : Color.primary)
+        .padding(.horizontal, 11).padding(.vertical, 5)
+        .background(chip.tinted ? NativeCrimsonTheme.tint(crimson).opacity(0.16) : NativeCrimsonTheme.cardColor(crimson).opacity(0.8), in: Capsule())
+        .overlay(Capsule().strokeBorder(NativeCrimsonTheme.borderColor(crimson), lineWidth: 0.5))
     }
 
     private var backdropLayer: some View {
         ZStack {
             NativeCrimsonTheme.surfaceColor(crimson)
             if let picture {
-                // Already blurred once (ComputerBackdrop); drawn as a plain image.
+                // Already blurred once (FrostedPicture); drawn as a plain image.
                 Image(nsImage: picture).resizable().scaledToFill()
                     .id(pictureID).transition(.opacity)
                 // Keep the text readable on any picture.
@@ -653,10 +658,84 @@ struct ComputerHero<Actions: View>: View {
             } else {
                 RadialGradient(colors: [NativeCrimsonTheme.tint(crimson).opacity(0.28), .clear], center: .topTrailing, startRadius: 0, endRadius: 520)
             }
-            // Fade into the page so the apps below sit on the normal surface.
+            // Fade into the page so the content below sits on the normal surface.
             LinearGradient(colors: [.clear, NativeCrimsonTheme.surfaceColor(crimson)], startPoint: .center, endPoint: .bottom)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The top of a computer's home: its frosted picture, name, state, addresses and host details.
+struct ComputerHero<Actions: View>: View {
+    let computer: Computer
+    let summary: String
+    let width: CGFloat
+    var refresh = 0
+    @ViewBuilder let actions: Actions
+    @State private var picture: NSImage?
+    @State private var pictureID = UUID().uuidString
+
+    private var chips: [NativeHeroChip] {
+        var list: [NativeHeroChip] = []
+        if !computer.address.isEmpty { list.append(.init(symbol: "network", text: computer.address)) }
+        if !computer.localAddress.isEmpty && computer.localAddress != computer.address { list.append(.init(symbol: "house", text: "Local \(computer.localAddress)")) }
+        if !computer.gpu.isEmpty { list.append(.init(symbol: "cpu", text: computer.gpu)) }
+        if !computer.serverVersion.isEmpty { list.append(.init(symbol: "server.rack", text: "Host \(computer.serverVersion)")) }
+        return list
+    }
+
+    var body: some View {
+        NativeHero(symbol: "desktopcomputer", title: computer.name, summary: summary,
+                   summarySymbol: computer.online ? "checkmark.circle" : "network.slash",
+                   chips: chips, picture: picture, pictureID: pictureID, width: width) { actions }
+        // Width in 100 pt steps, so resizing does not re-blur every frame.
+        .task(id: "\(computer.id)/\(computer.apps.map(\.artwork).joined())/\(refresh)/\(Int(width / 100))") {
+            let next = await ComputerBackdrop.load(computer, displayWidth: width, grey: !computer.online && !computer.unknown)
+            guard !Task.isCancelled, next !== picture else { return }
+            withAnimation(NativeCrimsonTheme.motion(0.8)) { picture = next; pictureID = UUID().uuidString }
+        }
+    }
+}
+
+/// Blurs a picture once for a header (never while drawing), and caches it.
+enum FrostedPicture {
+    private static let cache = NSCache<NSString, NSImage>()
+    private static let context = CIContext(options: [.useSoftwareRenderer: false])
+
+    /// Decodes a file at up to 1280 px, then frosts it.
+    static func file(_ url: URL, radius: CGFloat, displayWidth: CGFloat, grey: Bool = false) -> NSImage? {
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        let key = "\(url.path)/\(modified)/\(radius)/\(Int(displayWidth / 100))/\(grey)"
+        if let hit = cache.object(forKey: key as NSString) { return hit }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1280] as CFDictionary) else { return nil }
+        return frost(decoded, key: key, radius: radius, displayWidth: displayWidth, grey: grey)
+    }
+
+    /// Frosts a picture already in memory; `key` names it in the cache.
+    static func image(_ image: NSImage, key: String, radius: CGFloat, displayWidth: CGFloat) -> NSImage? {
+        let full = "\(key)/\(radius)/\(Int(displayWidth / 100))"
+        if let hit = cache.object(forKey: full as NSString) { return hit }
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return frost(cg, key: full, radius: radius, displayWidth: displayWidth, grey: false)
+    }
+
+    /// Gaussian blur of `radius` points at the shown width, colors lifted a little;
+    /// grey and darker for a computer that is off.
+    private static func frost(_ picture: CGImage, key: String, radius: CGFloat, displayWidth: CGFloat, grey: Bool) -> NSImage? {
+        let input = CIImage(cgImage: picture)
+        var output = input.clampedToExtent()
+            .applyingGaussianBlur(sigma: Double(max(1, radius * CGFloat(picture.width) / max(displayWidth, 200))))
+        output = output.applyingFilter("CIColorControls", parameters: [
+            kCIInputSaturationKey: grey ? 0 : 1.15,
+            kCIInputBrightnessKey: grey ? -0.08 : 0])
+        guard let result = context.createCGImage(output.cropped(to: input.extent), from: input.extent) else { return nil }
+        let image = NSImage(cgImage: result, size: NSSize(width: result.width, height: result.height))
+        cache.setObject(image, forKey: key as NSString)
+        return image
     }
 }
 
@@ -681,9 +760,6 @@ enum ComputerBackdrop {
             try? FileManager.default.removeItem(at: file)
         }
     }
-
-    private static let cache = NSCache<NSString, NSImage>()
-    private static let context = CIContext(options: [.useSoftwareRenderer: false])
 
     static func load(_ computer: Computer, displayWidth: CGFloat, grey: Bool) async -> NSImage? {
         let lastFrames = UserDefaults(suiteName: NativeCrimsonTheme.suite)?.object(forKey: LibraryPreferences.headerLastFrame) as? Bool ?? true
@@ -711,7 +787,7 @@ enum ComputerBackdrop {
             if let desktop = art.first(where: { $0.1 && isWide($0.0) }) { candidates.append((desktop.0, 8)) }
             if let any = art.first { candidates.append((any.0, 30)) }
             for candidate in candidates {
-                if let image = frosted(candidate.url, radius: candidate.radius, displayWidth: displayWidth, grey: grey) { return image }
+                if let image = FrostedPicture.file(candidate.url, radius: candidate.radius, displayWidth: displayWidth, grey: grey) { return image }
             }
             return nil
         }.value
@@ -723,29 +799,6 @@ enum ComputerBackdrop {
               let width = properties[kCGImagePropertyPixelWidth] as? Double,
               let height = properties[kCGImagePropertyPixelHeight] as? Double else { return false }
         return width >= height * 1.2
-    }
-
-    /// Gaussian blur of `radius` points at the shown width, colors lifted a little;
-    /// grey and paler for a computer that is off.
-    private static func frosted(_ url: URL, radius: CGFloat, displayWidth: CGFloat, grey: Bool) -> NSImage? {
-        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0
-        let key = "\(url.path)/\(modified)/\(radius)/\(Int(displayWidth / 100))/\(grey)" as NSString
-        if let hit = cache.object(forKey: key) { return hit }
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 1280] as CFDictionary) else { return nil }
-        let input = CIImage(cgImage: decoded)
-        var output = input.clampedToExtent()
-            .applyingGaussianBlur(sigma: Double(max(1, radius * CGFloat(decoded.width) / max(displayWidth, 200))))
-        output = output.applyingFilter("CIColorControls", parameters: [
-            kCIInputSaturationKey: grey ? 0 : 1.15,
-            kCIInputBrightnessKey: grey ? -0.08 : 0])
-        guard let result = context.createCGImage(output.cropped(to: input.extent), from: input.extent) else { return nil }
-        let image = NSImage(cgImage: result, size: NSSize(width: result.width, height: result.height))
-        cache.setObject(image, forKey: key)
-        return image
     }
 }
 

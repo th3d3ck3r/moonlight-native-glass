@@ -1,5 +1,14 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.5.0U — Recordings header
+
+- 🎬 Recordings opens with a header like the computer page: the shown clip's thumbnail, blurred, behind its game, host, date and length.
+- 🏷️ File details where a computer shows addresses: resolution and frame rate, codec and quality, HDR, size, file name and folder, plus Replay, Kept and Recording… badges. Resolution, frame rate and codec are read once from the movie and cached.
+- 🖱️ Click a clip to show it in the header (the background fades to its thumbnail); double-click or **Play** to play it. With nothing clicked, the newest clip is shown.
+- ▶️ **Play**, **Show in Finder** and **…** (Rename, Share, Keep, Move to Trash) sit in the header. Group, Sort, Layout and Select move to the **Clips** heading below it.
+- The computer page and Recordings share one header layout and one blur-once helper.
+- Internal build 94.
+
 ## 🌙 1.4.4.4U — Header updates when you hide the stream
 
 - 🖼️ Hiding the stream window (⇧⌃⌥Q, the red button or Close Stream Window) also saves the current frame, so the library you come back to fades its header to where the stream is. The stream keeps running; the picture is written in the background.
