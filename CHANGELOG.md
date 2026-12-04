@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.4.3U — Header shows where you left off
+
+- 🖼️ The header uses the newest saved frame of any app on the computer, so it always shows your latest stream. Before, a Desktop frame always won, so ending a game stream (for example with ⇧⌃⌥Q) left an older Desktop picture in place.
+- Internal build 92.
+
 ## 🌙 1.4.4.2U — Header frame is actually saved
 
 - 🐛 The last frame was saved during the session's background cleanup, which runs after the engine reports the stream finished; the engine could exit first, so no picture was saved. It is now saved as the stream loop ends, before that report.

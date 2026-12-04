@@ -661,8 +661,8 @@ struct ComputerHero<Actions: View>: View {
 }
 
 /// The header picture of a computer, blurred once and cached, never while drawing.
-/// Order: the stream's last frame of Desktop, else the newest last frame of any of
-/// its apps (saved by the engine when a stream ends, see app/native/nativebackdrop.mm),
+/// Order: the newest stream's last frame of any of its apps (saved by the engine
+/// when a stream ends, see app/native/nativebackdrop.mm),
 /// else a wide Desktop picture from the host, else any box art; nil draws the gradient.
 enum ComputerBackdrop {
     static var folder: URL? {
@@ -696,7 +696,8 @@ enum ComputerBackdrop {
                 for app in apps {
                     guard let url = frameURL(id, app.id),
                           let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { continue }
-                    if best == nil || (app.desktop && !best!.desktop) || (app.desktop == best!.desktop && date > best!.date) {
+                    // Where you left off: the newest frame of any app (Desktop only breaks a tie).
+                    if best == nil || date > best!.date || (date == best!.date && app.desktop && !best!.desktop) {
                         best = (url, date, app.desktop)
                     }
                 }
