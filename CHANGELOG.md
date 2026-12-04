@@ -14,6 +14,8 @@ Merges the 100 Moonlight (moonlight-qt) commits since our Oct 4 base, up to 47de
 
 ## 🌙 1.4.2.0U — Computer home
 
+Layout inspired by [Moonlight macOS Enhanced](https://github.com/skyhua0224/moonlight-macos-enhanced) by skyhua0224; MoonlightLG's own SwiftUI implementation.
+
 - 🏠 Each computer opens on a home page: its artwork blurred behind a large header with the computer's icon, name, state, stream resolution and frame rate, address and host details.
 - ▶️ One main button does the right thing for the computer: **Connect to Desktop**, play the running app, **Resume** the current stream, **Pair Computer** or **Wake Computer**. Round buttons beside it open Settings and the computer's actions (details, rename, wake, quit, reorder, remove).
 - 🔲 The **Apps** section has a card size slider, which replaces Card Size in Library Options. HDR games show an HDR badge.

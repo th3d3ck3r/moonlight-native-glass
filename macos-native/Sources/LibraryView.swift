@@ -578,7 +578,8 @@ struct GameCard: View {
 }
 
 /// The top of a computer's home: its artwork blurred behind, icon, name,
-/// summary, address and host details, and the actions.
+/// summary, address and host details, and the actions. Layout inspired by
+/// Moonlight macOS Enhanced (github.com/skyhua0224/moonlight-macos-enhanced).
 struct ComputerHero<Actions: View>: View {
     let computer: Computer
     let summary: String

@@ -59,20 +59,18 @@ A near-black **Crimson Glass** interface, deep-red accents, native navigation, a
 
 | 🌑 Crimson Glass library | 🎛️ Stream controls |
 |---|---|
-| ![MoonlightLG Crimson Glass library](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/main-dark.png) | ![MoonlightLG native stream controls](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/overlay-controls-dark.png) |
+| ![MoonlightLG Crimson Glass library](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/main-dark.png) | ![MoonlightLG native stream controls](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/overlay-controls-dark.png) |
 
 <details>
-<summary>🚀 Startup, Recordings, Settings, and About</summary>
+<summary>🚀 Startup, Settings, and About</summary>
 
-![MoonlightLG startup](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/native-startup-warp.png)
-![MoonlightLG recordings](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/recordings.png)
-![MoonlightLG appearance settings](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/settings-appearance.png)
-![MoonlightLG video settings](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/settings-video.png)
-![MoonlightLG About](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/about-dark.png)
+![MoonlightLG startup](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/native-startup-warp.png)
+![MoonlightLG video settings](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/settings-video.png)
+![MoonlightLG About](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/about-dark.png)
 
 </details>
 
-*Captured from the app with sample hosts. These images show the interface; they are not streaming benchmarks.*
+*Captured from the 1.3.10.3 app with sample hosts; new screenshots come with the next release. These images show the interface; they are not streaming benchmarks.*
 
 ## 🚀 Install and connect
 
@@ -156,6 +154,8 @@ Open **MoonlightLG.xcodeproj** for the main app, Startup Preview, and UI Preview
 [📦 Corresponding source](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/MoonlightLG-1.4.1.5-source.tar.gz) · [📜 Third-party notices](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/THIRD_PARTY_NOTICES.txt)
 
 Built on [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt) and [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c), with a native SwiftUI/AppKit frontend. Original copyright and license attribution are retained.
+
+The computer home layout (artwork header, main action and Apps section) is inspired by [Moonlight macOS Enhanced](https://github.com/skyhua0224/moonlight-macos-enhanced) by skyhua0224. It is MoonlightLG's own SwiftUI implementation; no code was copied.
 
 [GPL-3.0 license](https://github.com/th3d3ck3r/moonlight-native-glass/blob/moonlightlg-v1.4.1.5/LICENSE)
 
