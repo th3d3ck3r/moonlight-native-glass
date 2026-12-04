@@ -6,13 +6,13 @@
 
 ### Your games. Your Mac. A native interface.
 
-**1.3.10.3 · Crimson Glass · Apple Silicon · Moonlight Qt 6.2.0**
+**1.4.1.5 · Crimson Glass · Apple Silicon · Moonlight Qt 6.2.0**
 
-[![Download](https://img.shields.io/badge/Download-1.3.10.3-crimson)](https://github.com/th3d3ck3r/moonlight-native-glass/releases/tag/moonlightlg-v1.3.10.3)
+[![Download](https://img.shields.io/badge/Download-1.4.1.5-crimson)](https://github.com/th3d3ck3r/moonlight-native-glass/releases/tag/moonlightlg-v1.4.1.5)
 ![macOS](https://img.shields.io/badge/macOS-15%2B-silver)
 ![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-blue)
 ![Updates](https://img.shields.io/badge/Updates-Manual-8A2BE2)
-[![License](https://img.shields.io/badge/License-GPLv3-blue)](https://github.com/th3d3ck3r/moonlight-native-glass/blob/moonlightlg-v1.3.10.3/LICENSE)
+[![License](https://img.shields.io/badge/License-GPLv3-blue)](https://github.com/th3d3ck3r/moonlight-native-glass/blob/moonlightlg-v1.4.1.5/LICENSE)
 
 A native macOS client for Sunshine and compatible GameStream hosts, including VibePollo.
 A near-black **Crimson Glass** interface, deep-red accents, native navigation, and the Moonlight streaming engine underneath.
@@ -21,17 +21,17 @@ A near-black **Crimson Glass** interface, deep-red accents, native navigation, a
 
 </div>
 
-🎮 This release prioritizes stream input and reduces UI work during gameplay. **Settings → Video** includes optional Asynchronous Metal Presentation for Apple Silicon, and **Settings → Input** includes mouse timing diagnostics.
+🎬 This release adds a **Recordings** library, one shared window for the library and streams, and much more customization in **Settings → Appearance**, **Library** and **Overlay**.
 
 ## 📦 Download
 
-### 🌙 MoonlightLG 1.3.10.3
+### 🌙 MoonlightLG 1.4.1.5
 
 | Your Mac | Package |
 |---|---|
-| 🍎 **Apple Silicon — M1 and newer** | [**Download Apple Silicon-only ZIP**](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/MoonlightLG-1.3.10.3-arm64.zip) |
+| 🍎 **Apple Silicon — M1 and newer** | [**Download Apple Silicon-only ZIP**](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/MoonlightLG-1.4.1.5-arm64.zip) |
 
-[📝 Release notes](https://github.com/th3d3ck3r/moonlight-native-glass/releases/tag/moonlightlg-v1.3.10.3) · [🔐 SHA-256 checksums](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/SHA256SUMS.txt) · [📚 Changelog](https://github.com/th3d3ck3r/moonlight-native-glass/blob/main/CHANGELOG.md) · [Earlier releases](https://github.com/th3d3ck3r/moonlight-native-glass/releases)
+[📝 Release notes](https://github.com/th3d3ck3r/moonlight-native-glass/releases/tag/moonlightlg-v1.4.1.5) · [🔐 SHA-256 checksums](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/SHA256SUMS.txt) · [📚 Changelog](https://github.com/th3d3ck3r/moonlight-native-glass/blob/main/CHANGELOG.md) · [Earlier releases](https://github.com/th3d3ck3r/moonlight-native-glass/releases)
 
 **Requires macOS 15 or later.** Apple Silicon-only includes arm64 code throughout the app, bundled engine, frameworks, and plugins. This release delivers the Apple Silicon-only package; earlier Intel/Universal packages remain in [release history](https://github.com/th3d3ck3r/moonlight-native-glass/releases).
 
@@ -85,7 +85,7 @@ Updating MoonlightLG preserves its existing preference and pairing identities. P
 Download `SHA256SUMS.txt` alongside the ZIP. For the Apple Silicon package, open that folder in Terminal and run:
 
 ```bash
-shasum -a 256 MoonlightLG-1.3.10.3-arm64.zip
+shasum -a 256 MoonlightLG-1.4.1.5-arm64.zip
 ```
 
 Compare the result with the matching filename in `SHA256SUMS.txt`.
@@ -103,13 +103,16 @@ Compare the result with the matching filename in `SHA256SUMS.txt`.
 
 Closing a windowed stream hides it. Click the menu bar moon to bring it back. Shortcuts can be customized in Settings. **Disconnect and Exit** also quits the host game.
 
-## 🆕 In 1.3.10.3
+## 🆕 In 1.4.1.5
 
-- 🎮 Prioritize the streaming helper and input loop during play, with fewer redundant interface refreshes.
-- 🍎 Try **Asynchronous Metal Presentation** on Apple Silicon. Choose **Metal** in **Settings → Video**, use hardware decoding, enable **Vertical Sync**, then reconnect. Asynchronous presentation is off by default.
-- 🖱️ Compare mouse capture modes and log input and Metal timing in **Settings → Input → Mouse Diagnostics**.
-- 📊 Touch Bar and hardware telemetry run on background queues.
-- 🖥️ Right-click a computer to move it up or down in the sidebar. The order persists across restarts.
+- 🎬 **Recordings library.** Recordings live in the library sidebar, grouped by host and game, with thumbnails, search, built-in playback, trimming without re-encoding, rename, Keep and optional Auto-Cleanup. New clips are named after the host, game and date.
+- 🪟 **One window.** The library and the stream share one window: the stream opens where the library is, keeps its size when windowed (also after leaving fullscreen), and the library comes back where the stream was. A hidden stream can be resumed from its game card or **Resume Stream**.
+- 🎨 **Customization.** Light, Dark or Match System with an accent color when Crimson Glass is off, app icon choice, startup animation and animation speed. Library favorites, sorting, card size, the computer to open at launch, and what happens when a stream ends.
+- 📊 **Stream overlays.** Choose which statistics are shown, warning colors for latency and dropped frames, statistics opacity, and the controls bar at the top or bottom. Overlays use solid surfaces by default; glass can be turned back on.
+- 🎞️ **Frame rate and bitrate presets**, with **Custom** fields for exact values.
+- 🎬 **Seekable recordings.** Original Stream Quality recordings are re-saved with regular keyframes so long clips seek quickly.
+- 🌌 **Clean startup.** A full-window connection screen, and no window buttons, title or seams during the startup animation.
+- ⚙️ **Settings** use a sidebar with search, Restore Defaults and Export/Import.
 
 ## 🧪 Validation and compatibility
 
@@ -134,7 +137,7 @@ The script checks macOS, the Command Line Tools and their SDK, the compilers and
 Use the Command Line Tools for Xcode 26 (or Xcode 26+), Qt 6.11.2, and Python 3.10+:
 
 ```bash
-git clone --recurse-submodules --branch moonlightlg-v1.3.10.3 https://github.com/th3d3ck3r/moonlight-native-glass.git
+git clone --recurse-submodules --branch moonlightlg-v1.4.1.5 https://github.com/th3d3ck3r/moonlight-native-glass.git
 cd moonlight-native-glass
 git checkout 81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd
 bash scripts/build-native-macos.sh arm64
@@ -146,11 +149,11 @@ Open **MoonlightLG.xcodeproj** for the main app, Startup Preview, and UI Preview
 
 **About MoonlightLG → Licenses & Notices** opens the bundled offline copyright and license texts. **Corresponding Source** opens the complete release source package, including application submodules and pinned dependency source archives.
 
-[📦 Corresponding source](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/MoonlightLG-1.3.10.3-source.tar.gz) · [📜 Third-party notices](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/THIRD_PARTY_NOTICES.txt)
+[📦 Corresponding source](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/MoonlightLG-1.4.1.5-source.tar.gz) · [📜 Third-party notices](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/THIRD_PARTY_NOTICES.txt)
 
 Built on [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt) and [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c), with a native SwiftUI/AppKit frontend. Original copyright and license attribution are retained.
 
-[GPL-3.0 license](https://github.com/th3d3ck3r/moonlight-native-glass/blob/moonlightlg-v1.3.10.3/LICENSE)
+[GPL-3.0 license](https://github.com/th3d3ck3r/moonlight-native-glass/blob/moonlightlg-v1.4.1.5/LICENSE)
 
 This software is based in part on the work of the FreeType Team.
 This software is based in part on the work of the Independent JPEG Group.

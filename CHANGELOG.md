@@ -1,5 +1,19 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.1.5 — Recordings, customization and one window
+
+Stable release of the 1.3.12.0U–1.4.1.5U work (and the unpublished 1.3.11.0).
+
+- 🎬 **Recordings library.** Recordings live in the library sidebar, grouped by host and game, with thumbnails, search, built-in playback, trimming without re-encoding, rename, Keep and optional Auto-Cleanup. New clips are named after the host, game and date.
+- 🪟 **One window.** The library and the stream share one window: the stream opens where the library is, keeps its size when windowed (also after leaving fullscreen), and the library comes back where the stream was. A hidden stream can be resumed from its game card or **Resume Stream**.
+- 🎨 **Customization.** Light, Dark or Match System with an accent color when Crimson Glass is off, app icon choice, startup animation and animation speed. Library favorites, sorting, card size, the computer to open at launch, and what happens when a stream ends.
+- 📊 **Stream overlays.** Choose which statistics are shown, warning colors for latency and dropped frames, statistics opacity, and the controls bar at the top or bottom. Overlays use solid surfaces by default; glass can be turned back on.
+- 🎞️ **Frame rate and bitrate presets**, with **Custom** fields for exact values.
+- 🎬 **Seekable recordings.** Original Stream Quality recordings are re-saved with regular keyframes so long clips seek quickly.
+- 🌌 **Clean startup.** A full-window connection screen, and no window buttons, title or seams during the startup animation.
+- ⚙️ **Settings** use a sidebar with search, Restore Defaults and Export/Import.
+- 📦 Stable build 85 promotes the tested 1.4.1.5U behavior.
+
 ## 🌙 1.4.1.5U — Windowed stream keeps its place
 
 - 🪟 A windowed stream now stays the size and place of the library window. Leaving fullscreen used to drop it back to a default centered window; it now returns to where it was.
