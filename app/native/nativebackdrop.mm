@@ -59,6 +59,38 @@ void nativeBackdropFrame(const AVFrame* frame) {
     keptUs = now;
 }
 
+namespace {
+// Writes the frame as a 960 px JPEG, then tells the library to fade its header to it.
+void writeFrame(CVPixelBufferRef buffer, const std::string& path) {
+    @autoreleasepool {
+        CIImage* image = [CIImage imageWithCVPixelBuffer:buffer];
+        const CGFloat scale = MIN(1.0, 960.0 / MAX(1.0, image.extent.size.width));
+        image = [image imageByApplyingTransform:CGAffineTransformMakeScale(scale, scale)];
+        CIContext* context = [CIContext contextWithOptions:@{kCIContextUseSoftwareRenderer: @NO}];
+        CGColorSpaceRef sRGB = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGImageRef picture = [context createCGImage:image fromRect:CGRectIntegral(image.extent) format:kCIFormatRGBA8 colorSpace:sRGB];
+        CGColorSpaceRelease(sRGB);
+        if (!picture) return;
+        NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]];
+        [[NSFileManager defaultManager] createDirectoryAtURL:url.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        NSURL* temporary = [url URLByAppendingPathExtension:@"tmp"];
+        CGImageDestinationRef destination = CGImageDestinationCreateWithURL((CFURLRef)temporary, CFSTR("public.jpeg"), 1, nullptr);
+        if (destination) {
+            CGImageDestinationAddImage(destination, picture, (CFDictionaryRef)@{(id)kCGImageDestinationLossyCompressionQuality: @0.72});
+            if (CGImageDestinationFinalize(destination)) {
+                [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+                if ([[NSFileManager defaultManager] moveItemAtURL:temporary toURL:url error:nil])
+                    [[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.moonlight-stream.NativeGlass.backdropSaved"
+                                                                                   object:nil userInfo:nil deliverImmediately:YES];
+            }
+            CFRelease(destination);
+            [[NSFileManager defaultManager] removeItemAtURL:temporary error:nil];
+        }
+        CGImageRelease(picture);
+    }
+}
+}
+
 void nativeBackdropSave() {
     CVPixelBufferRef buffer = nullptr;
     std::string path;
@@ -67,34 +99,21 @@ void nativeBackdropSave() {
         buffer = latest; latest = nullptr; path = target; target.clear();
     }
     if (!buffer) return;
-    @autoreleasepool {
-        // Synchronous: the engine may exit right after the stream ends.
-        CIImage* image = [CIImage imageWithCVPixelBuffer:buffer];
-        const CGFloat scale = MIN(1.0, 960.0 / MAX(1.0, image.extent.size.width));
-        image = [image imageByApplyingTransform:CGAffineTransformMakeScale(scale, scale)];
-        CIContext* context = [CIContext contextWithOptions:@{kCIContextUseSoftwareRenderer: @NO}];
-        CGColorSpaceRef sRGB = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-        CGImageRef picture = [context createCGImage:image fromRect:CGRectIntegral(image.extent) format:kCIFormatRGBA8 colorSpace:sRGB];
-        CGColorSpaceRelease(sRGB);
-        if (picture) {
-            NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]];
-            [[NSFileManager defaultManager] createDirectoryAtURL:url.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-            NSURL* temporary = [url URLByAppendingPathExtension:@"tmp"];
-            CGImageDestinationRef destination = CGImageDestinationCreateWithURL((CFURLRef)temporary, CFSTR("public.jpeg"), 1, nullptr);
-            if (destination) {
-                CGImageDestinationAddImage(destination, picture, (CFDictionaryRef)@{(id)kCGImageDestinationLossyCompressionQuality: @0.72});
-                if (CGImageDestinationFinalize(destination)) {
-                    [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
-                    if ([[NSFileManager defaultManager] moveItemAtURL:temporary toURL:url error:nil])
-                        // The library fades its header to the new picture.
-                        [[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.moonlight-stream.NativeGlass.backdropSaved"
-                                                                                       object:nil userInfo:nil deliverImmediately:YES];
-                }
-                CFRelease(destination);
-                [[NSFileManager defaultManager] removeItemAtURL:temporary error:nil];
-            }
-            CGImageRelease(picture);
-        }
-    }
+    writeFrame(buffer, path);
     CVPixelBufferRelease(buffer);
+}
+
+void nativeBackdropSnapshot() {
+    CVPixelBufferRef buffer = nullptr;
+    std::string path;
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        if (!latest || target.empty()) return;
+        buffer = CVPixelBufferRetain(latest); path = target;
+    }
+    // The stream keeps running, so the picture is written off the main thread.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        writeFrame(buffer, path);
+        CVPixelBufferRelease(buffer);
+    });
 }

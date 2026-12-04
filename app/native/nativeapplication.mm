@@ -26,6 +26,7 @@ void configureNativeBackgroundApplication()
 #include "nativeoverlay.h"
 #include "nativetitlebar.h"
 #include "nativeapplication.h"
+#include "nativebackdrop.h"
 
 // This reader never calls AppKit window APIs. It only validates framed commands
 // and queues SDL events; the live Session owns every action on its main thread.
@@ -261,6 +262,8 @@ static bool hideStreamWindow(SDL_Window* window)
     if (delegate.changingVisibility) return false;
     if (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) return true;
     cancelDisconnectConfirmation(true);
+    // The library comes forward: its header fades to where the stream is.
+    nativeBackdropSnapshot();
     const Uint32 fullscreen = SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
     if (connectionFrameAdopted && !fullscreen && !nativeReduceMotion()) {
         // One-window mode: the library fades in at this frame while this fades out.

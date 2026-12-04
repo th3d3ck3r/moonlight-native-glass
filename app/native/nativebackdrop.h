@@ -7,4 +7,5 @@ struct AVFrame;
 // stream ends. Nothing leaves the Mac; the library blurs it for display.
 void nativeBackdropBegin(const char* host, int app);
 void nativeBackdropFrame(const AVFrame* frame);
-void nativeBackdropSave();
+void nativeBackdropSave();      // the stream ends (synchronous; the engine may exit)
+void nativeBackdropSnapshot();  // the stream window hides; the stream keeps running

@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.4.4U — Header updates when you hide the stream
+
+- 🖼️ Hiding the stream window (⇧⌃⌥Q, the red button or Close Stream Window) also saves the current frame, so the library you come back to fades its header to where the stream is. The stream keeps running; the picture is written in the background.
+- Internal build 93.
+
 ## 🌙 1.4.4.3U — Header shows where you left off
 
 - 🖼️ The header uses the newest saved frame of any app on the computer, so it always shows your latest stream. Before, a Desktop frame always won, so ending a game stream (for example with ⇧⌃⌥Q) left an older Desktop picture in place.
