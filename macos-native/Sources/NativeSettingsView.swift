@@ -105,6 +105,7 @@ struct NativeSettingsView: View {
             let name = screen.replacingOccurrences(of: "settings-", with: "").capitalized
             if screen == "settings-overlay" { pane = .overlay }
             else if screen == "settings-library" { pane = .library }
+            else if screen == "settings-games" { pane = .games }
             else { pane = SettingsPane(rawValue: name) ?? .video }
         }
         .alert(item: Binding(get: { store.message?.settingsScene == true ? store.message : nil }, set: { store.message = $0 })) { message in

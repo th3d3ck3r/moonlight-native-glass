@@ -59,14 +59,16 @@ A near-black **Crimson Glass** interface, deep-red accents, native navigation, a
 
 | 🌑 Crimson Glass library | 🎛️ Stream controls |
 |---|---|
-| ![MoonlightLG Crimson Glass library](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/main-dark.png) | ![MoonlightLG native stream controls](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/overlay-controls-dark.png) |
+| ![MoonlightLG Crimson Glass library](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/main-dark.png) | ![MoonlightLG native stream controls](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/overlay-controls-dark.png) |
 
 <details>
-<summary>🚀 Startup, Settings, and About</summary>
+<summary>🚀 Startup, Recordings, Settings, and About</summary>
 
-![MoonlightLG startup](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/native-startup-warp.png)
-![MoonlightLG video settings](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/settings-video.png)
-![MoonlightLG About](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.3.10.3/about-dark.png)
+![MoonlightLG startup](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/native-startup-warp.png)
+![MoonlightLG recordings](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/recordings.png)
+![MoonlightLG appearance settings](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/settings-appearance.png)
+![MoonlightLG video settings](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/settings-video.png)
+![MoonlightLG About](https://github.com/th3d3ck3r/moonlight-native-glass/releases/download/moonlightlg-v1.4.1.5/about-dark.png)
 
 </details>
 
