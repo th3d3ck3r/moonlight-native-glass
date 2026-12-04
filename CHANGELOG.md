@@ -1,5 +1,11 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.4.1U — Header updates as you disconnect
+
+- 🖼️ The computer page's header switches to the new picture as soon as the engine saves it when you disconnect (Disconnect, or ⇧⌃⌥Q), instead of waiting for the next reload.
+- 🌫️ The old picture fades into the new one (0.8 s, following the animation speed setting) instead of changing at once.
+- Internal build 90.
+
 ## 🌙 1.4.4.0U — Frosted computer header
 
 Approach from [Moonlight macOS Enhanced](https://github.com/skyhua0224/moonlight-macos-enhanced) by skyhua0224; MoonlightLG's own implementation.

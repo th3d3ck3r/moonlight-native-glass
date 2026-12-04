@@ -85,7 +85,10 @@ void nativeBackdropSave() {
                 CGImageDestinationAddImage(destination, picture, (CFDictionaryRef)@{(id)kCGImageDestinationLossyCompressionQuality: @0.72});
                 if (CGImageDestinationFinalize(destination)) {
                     [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
-                    [[NSFileManager defaultManager] moveItemAtURL:temporary toURL:url error:nil];
+                    if ([[NSFileManager defaultManager] moveItemAtURL:temporary toURL:url error:nil])
+                        // The library fades its header to the new picture.
+                        [[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.moonlight-stream.NativeGlass.backdropSaved"
+                                                                                       object:nil userInfo:nil deliverImmediately:YES];
                 }
                 CFRelease(destination);
                 [[NSFileManager defaultManager] removeItemAtURL:temporary error:nil];

@@ -278,8 +278,8 @@ struct LibraryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ComputerHero(computer: computer, summary: summary(computer), width: geometry.size.width,
-                                 // Reload after a stream: the engine has just saved its last frame.
-                                 refresh: store.streamActive ? 1 : 0) {
+                                 // The engine saved a stream's last frame (Disconnect, ⇧⌃⌥Q).
+                                 refresh: store.backdropVersion) {
                         heroAction(computer)
                         SettingsLink { HeroCircleLabel(symbol: "slider.horizontal.3") }
                             .buttonStyle(.plain).help("Streaming settings")
@@ -588,6 +588,8 @@ struct ComputerHero<Actions: View>: View {
     @ViewBuilder let actions: Actions
     @Environment(\.crimsonGlassEnabled) private var crimson
     @State private var picture: NSImage?
+    /// Changes with every new picture, so the old one fades out as the new one fades in.
+    @State private var pictureID = UUID()
 
     private var details: [(symbol: String, text: String)] {
         var list: [(symbol: String, text: String)] = []
@@ -634,7 +636,8 @@ struct ComputerHero<Actions: View>: View {
         .task(id: "\(computer.id)/\(computer.apps.map(\.artwork).joined())/\(refresh)/\(Int(width / 100))") {
             let next = await ComputerBackdrop.load(computer, displayWidth: width, grey: !computer.online && !computer.unknown)
             guard !Task.isCancelled else { return }
-            withAnimation(NativeCrimsonTheme.motion(0.3)) { picture = next }
+            guard next !== picture else { return }
+            withAnimation(NativeCrimsonTheme.motion(0.8)) { picture = next; pictureID = UUID() }
         }
     }
 
@@ -643,7 +646,8 @@ struct ComputerHero<Actions: View>: View {
             NativeCrimsonTheme.surfaceColor(crimson)
             if let picture {
                 // Already blurred once (ComputerBackdrop); drawn as a plain image.
-                Image(nsImage: picture).resizable().scaledToFill().transition(.opacity)
+                Image(nsImage: picture).resizable().scaledToFill()
+                    .id(pictureID).transition(.opacity)
                 // Keep the text readable on any picture.
                 LinearGradient(colors: [NativeCrimsonTheme.surfaceColor(crimson).opacity(0.65), .clear], startPoint: .leading, endPoint: .trailing)
             } else {

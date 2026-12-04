@@ -138,6 +138,10 @@ struct PairingRequest: Identifiable {
     private var menuActions: [UInt32: Int] = [:]
     @Published var streamActive = false
     @Published var streamStarted = false
+    /// Bumped when the engine has saved a stream's last frame, the computer page's header picture.
+    @Published var backdropVersion = 0
+    static let backdropSaved = Notification.Name("com.moonlight-stream.NativeGlass.backdropSaved")
+    private var backdropObserver: NSObjectProtocol?
     @Published var connectionJourney: ConnectionJourney?
     private var retryAfterExit = false
     private var connectionDeadline: Task<Void, Never>?
@@ -261,6 +265,11 @@ struct PairingRequest: Identifiable {
 
     func start() {
         guard !preview, channel == nil, let executable else { return }
+        if backdropObserver == nil {
+            backdropObserver = DistributedNotificationCenter.default().addObserver(forName: Self.backdropSaved, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.backdropVersion += 1 }
+            }
+        }
         shuttingDown = false
         ready = false
         let helper = EngineChannel(executable: executable, arguments: ["native"])
