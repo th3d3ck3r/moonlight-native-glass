@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.4.2U — Header frame is actually saved
+
+- 🐛 The last frame was saved during the session's background cleanup, which runs after the engine reports the stream finished; the engine could exit first, so no picture was saved. It is now saved as the stream loop ends, before that report.
+- Internal build 91.
+
 ## 🌙 1.4.4.1U — Header updates as you disconnect
 
 - 🖼️ The computer page's header switches to the new picture as soon as the engine saves it when you disconnect (Disconnect, or ⇧⌃⌥Q), instead of waiting for the next reload.

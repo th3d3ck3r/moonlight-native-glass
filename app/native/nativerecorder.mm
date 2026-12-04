@@ -103,6 +103,10 @@ void nativeRecorderStart() {
     keyframeRecovery.reset();recordingKeyframes.reset();stopped.store(false);poll();timer=SDL_AddTimer(1000,tick,nullptr);
 }
 void nativeRecorderQuiesce() {
+    // Save the header picture here, on the stream's own thread as it ends: the
+    // later cleanup runs after the library is told the session finished, and
+    // the engine can exit before it gets that far.
+    nativeBackdropSave();
     stopped.store(true);
     keyframeRecovery.reset();recordingKeyframes.reset();
     wanted.store(0,std::memory_order_release);
@@ -111,7 +115,6 @@ void nativeRecorderQuiesce() {
 }
 void nativeRecorderStop() {
     nativeRecorderQuiesce();
-    nativeBackdropSave();
     void* ending=nullptr;
     {std::unique_lock<std::shared_mutex> lock(lifetime);ending=instance;instance=nullptr;}
     if(ending) api->destroy(ending);
