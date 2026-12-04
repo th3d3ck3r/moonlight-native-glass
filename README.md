@@ -40,14 +40,17 @@ A near-black **Crimson Glass** interface, deep-red accents, native navigation, a
 | | What you get |
 |---|---|
 | 🫧 **Native macOS interface** | Sidebar, toolbar, game cards, pairing sheets, and native Settings. Liquid Glass on macOS 26+, with standard native styling on macOS 15. |
-| 🌑 **Crimson Glass** | Near-black surfaces, crimson accents, matching moon artwork, and rounded controls. Turn it off in Appearance to follow your system appearance. |
+| 🌑 **Crimson Glass** | Near-black surfaces, crimson accents, matching moon artwork, and rounded controls. Turn it off in Appearance for Light, Dark or Match System with an accent color of your choice. |
+| 🎨 **Customization** | App icon, startup animation and animation speed in **Appearance**. Favorites, sorting, card size, the computer to open at launch, and what happens when a stream ends in **Library**. |
+| 🪟 **One window** | The library and the stream share one window: the stream opens where the library is and keeps that size, and the library returns where the stream was. |
 | 🛰️ **Apollo connection screen** | Watch the spacecraft reach the moon, follow real connection status, and choose **Continue to Stream** when ready. |
-| 🎮 **Game library** | Host discovery, manual addresses, pairing, artwork, search, launch, wake, rename, hide/show games, and host-game quit actions. |
+| 🎮 **Game library** | Host discovery, manual addresses, pairing, artwork, search, favorites, launch, wake, rename, hide/show games, and host-game quit actions. |
 | 🎛️ **Stream controls** | Native title controls, input capture/release, fullscreen controls, playback volume/mute, and menu bar access. |
 | 🎛️ **Native Touch Bar** | Library, Apollo and stream controls; crimson volume slider, six statistics pages and auto-scaling three-minute graphs. Optional full width is off by default and restores the system Control Strip on focus loss. |
-| 📊 **Stream statistics** | Crimson Glass cards, original stream readings, and optional rolling sparklines. A persistent Graphs toggle switches to compact values. |
+| 📊 **Stream statistics** | Crimson Glass cards, original stream readings, and optional rolling sparklines. Choose which readings appear, with warning colors for latency and dropped frames. |
 | 🖥️ **Local hardware monitor** | CPU, memory, network, thermal status, and GPU data where available. Adjust its position, size, opacity, metrics, and refresh cadence. |
 | 🎬 **Recording & replay** | Optional recording/replay plugin with Original Stream Quality and hardware-encoding options. Enable it in Recording settings before a stream. |
+| 🎞️ **Recordings library** | Clips in the library sidebar, grouped by host and game, with thumbnails, search, built-in playback, trimming without re-encoding, Keep, and optional Auto-Cleanup. |
 | 🔊 **Independent playback audio** | Local volume and mute controls preserve the recorder's source audio. |
 | 🌙 **Menu bar companion** | Reopen the library, restore an existing stream, open Settings, or quit. |
 | 📦 **Manual updates** | Install a newer package when you choose. |
@@ -101,22 +104,22 @@ Compare the result with the matching filename in `SHA256SUMS.txt`.
 | **Control–Option–Shift–B** | Disconnect without quitting the host game |
 | **Start + Select + L1 + R1** | Controller disconnect shortcut |
 
-Closing a windowed stream hides it. Click the menu bar moon to bring it back. Shortcuts can be customized in Settings. **Disconnect and Exit** also quits the host game.
+Closing a windowed stream hides it. Click its game card, **Resume Stream**, or the menu bar moon to bring it back. Shortcuts can be customized in Settings. **Disconnect and Exit** also quits the host game.
 
 ## 🆕 In 1.4.1.5
 
-- 🎬 **Recordings library.** Recordings live in the library sidebar, grouped by host and game, with thumbnails, search, built-in playback, trimming without re-encoding, rename, Keep and optional Auto-Cleanup. New clips are named after the host, game and date.
-- 🪟 **One window.** The library and the stream share one window: the stream opens where the library is, keeps its size when windowed (also after leaving fullscreen), and the library comes back where the stream was. A hidden stream can be resumed from its game card or **Resume Stream**.
-- 🎨 **Customization.** Light, Dark or Match System with an accent color when Crimson Glass is off, app icon choice, startup animation and animation speed. Library favorites, sorting, card size, the computer to open at launch, and what happens when a stream ends.
-- 📊 **Stream overlays.** Choose which statistics are shown, warning colors for latency and dropped frames, statistics opacity, and the controls bar at the top or bottom. Overlays use solid surfaces by default; glass can be turned back on.
-- 🎞️ **Frame rate and bitrate presets**, with **Custom** fields for exact values.
-- 🎬 **Seekable recordings.** Original Stream Quality recordings are re-saved with regular keyframes so long clips seek quickly.
-- 🌌 **Clean startup.** A full-window connection screen, and no window buttons, title or seams during the startup animation.
-- ⚙️ **Settings** use a sidebar with search, Restore Defaults and Export/Import.
+- 🎞️ Browse, play and trim your recordings in the new **Recordings** section of the library sidebar. New clips are named after the host, game and date.
+- 🪟 Use one window for the library and streams. A windowed stream keeps the library's size and place, also after leaving fullscreen.
+- 🎨 Choose Light, Dark or Match System, an accent color, the app icon, startup animation and animation speed in **Settings → Appearance**.
+- ⭐ Pin favorite games, sort games, resize cards and pick the computer to open at launch in **Settings → Library**.
+- 📊 Choose which statistics appear, with warning colors, opacity and the controls bar position, in **Settings → Overlay**.
+- 🎞️ Pick frame rate and bitrate from presets in **Settings → Video**, or check **Custom** for exact values.
+- ⚡ Seek quickly in long Original Stream Quality recordings, with smoother play while overlays are open.
+- ⚙️ Search all settings, restore defaults per section, and export or import everything.
 
 ## 🧪 Validation and compatibility
 
-Release packages are published after complete architecture/bundle checks, native macOS and Xcode validation, UI tests, connection-button/recovery tests, window/fullscreen/Metal probes, and sanitizer checks. Apple Silicon-only packages additionally require every bundled Mach-O file to contain exactly the arm64 slice.
+Release packages are built from the tagged source and published only after the automated tests, a signature check, and a check that every bundled Mach-O file contains exactly the arm64 slice. Every uploaded file is downloaded again and checked against `SHA256SUMS.txt` before the release goes public.
 
 The bundled engine is **Moonlight Qt 6.2.0**. Codec, HDR, hardware decoding, controller, and recording support depend on your Mac and host. CI does not measure live-host latency or establish streaming correctness on every physical Mac. Physical Touch Bar gestures, graph legibility, guarded private full-width APIs, long recording playback, HDR, surround audio and live-host performance still require on-device acceptance.
 
@@ -139,11 +142,10 @@ Use the Command Line Tools for Xcode 26 (or Xcode 26+), Qt 6.11.2, and Python 3.
 ```bash
 git clone --recurse-submodules --branch moonlightlg-v1.4.1.5 https://github.com/th3d3ck3r/moonlight-native-glass.git
 cd moonlight-native-glass
-git checkout 81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd
 bash scripts/build-native-macos.sh arm64
 ```
 
-Open **MoonlightLG.xcodeproj** for the main app, Startup Preview, and UI Preview schemes. The app and corresponding source archive were built from commit `81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd`. The release tag points to this exact source commit. Development happens on `main`; each release is a tag.
+Open **MoonlightLG.xcodeproj** for the main app, Startup Preview, and UI Preview schemes. The app and corresponding source archive are built from the commit the release tag points to. Development happens on `main`; each release is a tag.
 
 ## 💛 Credits & license
 
