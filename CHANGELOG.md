@@ -1,5 +1,11 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.1.5U — Windowed stream keeps its place
+
+- 🪟 A windowed stream now stays the size and place of the library window. Leaving fullscreen used to drop it back to a default centered window; it now returns to where it was.
+- 🔁 Bringing a hidden stream back (Show Library, then resume) opens it where the library window is now, so the two windows follow each other.
+- Internal build 84.
+
 ## 🌙 1.4.1.4U — No title flash at startup
 
 - 🪟 Fixed "MoonlightLG" flashing in the top-left corner during the startup animation: the window re-showed its title partway through and it was only hidden again a moment later. The title is now kept hidden the instant it changes.

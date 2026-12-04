@@ -160,6 +160,7 @@ static NSString* powerDescription(SDL_JoystickPowerLevel level) {
 @property(nonatomic, assign) NSUInteger visibilityRevision;
 @property(nonatomic, assign) BOOL windowTransition;
 @property(nonatomic, assign) BOOL fullscreenTransition;
+@property(nonatomic, assign) NSRect windowedFrame;
 @property(nonatomic, retain) NSMutableDictionary* buttons;
 @property(nonatomic, retain) NSPopover* details;
 @property(nonatomic, retain) MLHardwareView* hardware;
@@ -853,7 +854,26 @@ void nativeTitlebarDetach() {
     }
     [titlebar invalidate]; [titlebar release]; titlebar=nil;
 }
+static bool titlebarWindowed(MLStreamTitlebar* controller) {
+    const NSWindowStyleMask style=controller.window.styleMask;
+    return controller.window && !controller.fullscreenTransition &&
+        !(style & NSWindowStyleMaskFullScreen) && (style & NSWindowStyleMaskTitled);
+}
 void nativeTitlebarSetWindowTransition(bool transitioning) {
-    titlebar.windowTransition=transitioning;
-    [titlebar updateWindowToolbar];
+    MLStreamTitlebar* controller=titlebar;
+    // Remember the windowed frame before a fullscreen change. Leaving real
+    // fullscreen otherwise resets the window to a default centered size; it
+    // returns to the size and place the window had instead.
+    if (transitioning && titlebarWindowed(controller)) controller.windowedFrame=controller.window.frame;
+    controller.windowTransition=transitioning;
+    [controller updateWindowToolbar];
+    if (transitioning || !controller || NSIsEmptyRect(controller.windowedFrame)) return;
+    // The block keeps the controller alive; a new stream's controller is ignored.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        const NSRect frame=controller.windowedFrame;
+        if (controller==titlebar && titlebarWindowed(controller)) {
+            controller.windowedFrame=NSZeroRect;
+            if (!NSEqualRects(controller.window.frame,frame)) [controller.window setFrame:frame display:YES];
+        }
+    });
 }

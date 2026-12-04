@@ -721,9 +721,16 @@ struct PairingRequest: Identifiable {
             return
         }
         guard streamWindowExists, let token = streamWindowToken else { return }
+        // One window: the stream window comes back where the library is now.
+        var userInfo: [AnyHashable: Any]?
+        if let library = libraryWindow, library.isVisible, !library.isMiniaturized, !library.styleMask.contains(.fullScreen) {
+            let frame = library.frame
+            sharedFrame = frame
+            userInfo = ["frame": [frame.origin.x, frame.origin.y, frame.width, frame.height]]
+        }
         DistributedNotificationCenter.default().postNotificationName(
             Notification.Name("com.moonlight-stream.NativeGlass.restoreStreamWindow"),
-            object: token, userInfo: nil, deliverImmediately: true)
+            object: token, userInfo: userInfo, deliverImmediately: true)
     }
     func showStreamControls() {
         guard streamWindowExists, let token = streamWindowToken else { return }

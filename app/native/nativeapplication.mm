@@ -126,9 +126,22 @@ bool nativeCreateConnectionWindow(const char* host,const char* game,int x,int y,
     // In one-window mode the window starts hidden, so it never flashes at the
     // default size before taking the library's frame.
     const Uint32 hidden = frame ? SDL_WINDOW_HIDDEN : 0;
-    SDL_Window* window = SDL_CreateWindow(host,x-480,y-320,960,640,
+    // Create it at the library's content rectangle, so SDL's remembered
+    // windowed geometry is the library's: leaving fullscreen then returns to
+    // where the library was instead of a default 960x640 window.
+    int left = x-480, top = y-320, width = 960, height = 640;
+    NSScreen* primary = NSScreen.screens.firstObject;
+    if (frame && primary && frame[2] >= 200 && frame[3] >= 150) {
+        const NSRect content = [NSWindow contentRectForFrameRect:NSMakeRect(frame[0], frame[1], frame[2], frame[3])
+            styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable];
+        left = (int)lround(NSMinX(content));
+        top = (int)lround(NSMaxY(primary.frame) - NSMaxY(content));
+        width = (int)lround(content.size.width);
+        height = (int)lround(content.size.height);
+    }
+    SDL_Window* window = SDL_CreateWindow(host,left,top,width,height,
         SDL_WINDOW_ALLOW_HIGHDPI|SDL_WINDOW_RESIZABLE|hidden|flags);
-    if (!window && flags) window = SDL_CreateWindow(host,x-480,y-320,960,640,SDL_WINDOW_ALLOW_HIGHDPI|SDL_WINDOW_RESIZABLE|hidden);
+    if (!window && flags) window = SDL_CreateWindow(host,left,top,width,height,SDL_WINDOW_ALLOW_HIGHDPI|SDL_WINDOW_RESIZABLE|hidden);
     NSWindow* cocoa = nativeSDLWindow(window);
     if (!cocoa) { if (window) SDL_DestroyWindow(window); SDL_QuitSubSystem(SDL_INIT_VIDEO); connectionVideoReference=false; return false; }
     connectionWindowID = SDL_GetWindowID(window);
@@ -339,6 +352,8 @@ bool nativeStreamWindowHasHiddenFullscreen(SDL_Window* window)
 @property(nonatomic, copy) NSString* token;
 @property(nonatomic, retain) NSAlert* disconnectConfirmation;
 @property(nonatomic, retain) id<NSObject> streamActivity;
+// The library's frame when it asked for the stream window back (one window).
+@property(nonatomic, assign) NSRect restoreFrame;
 - (void)beginStreamActivity;
 - (void)windowBecameKey:(NSNotification*)notification;
 - (void)restore:(NSNotification*)notification;
@@ -482,6 +497,13 @@ bool nativeStartStreamMenuCommands(int fd) {
 {
     if (self.stopped || self != streamWindowAccess || ![notification.object isEqualToString:self.token]) return;
     if (!self.windowDelegate.windowID || !restoreEventType || restoreEventType == Uint32(-1)) return;
+    NSArray* frame = notification.userInfo[@"frame"];
+    self.restoreFrame = NSZeroRect;
+    if ([frame isKindOfClass:NSArray.class] && frame.count == 4) {
+        const NSRect rect = NSMakeRect([frame[0] doubleValue], [frame[1] doubleValue], [frame[2] doubleValue], [frame[3] doubleValue]);
+        for (NSScreen* screen in NSScreen.screens)
+            if (rect.size.width >= 200 && rect.size.height >= 150 && NSIntersectsRect(screen.visibleFrame, rect)) { self.restoreFrame = rect; break; }
+    }
     // Never run SDL's blocking fullscreen animation inside an AppKit/distributed
     // notification callback. Its completion must be able to drain the main loop.
     SDL_Event event = {};
@@ -511,6 +533,12 @@ bool nativeStartStreamMenuCommands(int fd) {
     // Windowed restore crossfades with the library, which fades out on
     // windowRestored. Fullscreen keeps macOS's own Space transition.
     const bool fade = connectionFrameAdopted && !restoringFullscreen && !nativeReduceMotion() && (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN);
+    // One window: a hidden windowed stream comes back where the library is now.
+    const NSRect libraryFrame = self.restoreFrame;
+    self.restoreFrame = NSZeroRect;
+    if (connectionFrameAdopted && !restoringFullscreen && !NSIsEmptyRect(libraryFrame) &&
+        (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) && !(nativeWindow.styleMask & NSWindowStyleMaskFullScreen))
+        [nativeWindow setFrame:libraryFrame display:NO];
     if (fade) nativeWindow.alphaValue = 0;
     [NSApp activateIgnoringOtherApps:YES];
     SDL_ShowWindow(window);
