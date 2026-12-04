@@ -329,6 +329,7 @@ struct NativeSettingsView: View {
             for key in RecordingPreferences.libraryKeys { RecordingPreferences.defaults.removeObject(forKey: key) }
         case .games:
             for key in LibraryPreferences.keys + [EngineStore.streamEndKey] { UserDefaults.standard.removeObject(forKey: key) }
+            UserDefaults(suiteName: Self.overlaySuite)?.removeObject(forKey: LibraryPreferences.headerLastFrame)
         default: break
         }
         resetToken += 1
@@ -979,7 +980,17 @@ private struct GameLibrarySettings: View {
     @AppStorage(LibraryPreferences.cardSize) private var cardSize = "medium"
     @AppStorage(LibraryPreferences.favorites) private var favoritesText = ""
     @AppStorage(EngineStore.streamEndKey) private var streamEnd = "library"
+    @AppStorage(LibraryPreferences.headerLastFrame, store: UserDefaults(suiteName: NativeCrimsonTheme.suite)) private var headerLastFrame = true
     var body: some View {
+        Section("Computer Page") {
+            Toggle("Use Last Stream Frame as Header", isOn: $headerLastFrame)
+                .accessibilityIdentifier("library-header-last-frame")
+            LabeledContent("Saved Frames") {
+                Button("Delete Saved Frames") { ComputerBackdrop.forget() }
+            }
+            Text("When a stream ends, its last picture is kept as a small image on this Mac and shown blurred behind the computer's name. Without one, the computer's Desktop picture or box art is used.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
         Section("Game Library") {
             Picker("Open at Launch", selection: $launchHost) {
                 Text("Last Used Computer").tag("last")
@@ -997,7 +1008,7 @@ private struct GameLibrarySettings: View {
             LabeledContent("Favorites") {
                 Button("Clear Favorites") { favoritesText = "" }.disabled(favoritesText.isEmpty)
             }
-            Text("Favorites stay at the top of each computer's games. Add one from a game's context menu (Control-click). Sorting and card size are also in the library's Options menu.")
+            Text("Favorites stay at the top of each computer's games. Add one from a game's context menu (Control-click). Sorting is also in the library's Options menu, and card size is on each computer's page.")
                 .font(.callout).foregroundStyle(.secondary)
         }
         Section("Streaming") {

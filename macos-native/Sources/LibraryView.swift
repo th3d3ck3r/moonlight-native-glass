@@ -1,5 +1,7 @@
 import AppKit
 import SwiftUI
+import CoreImage
+import ImageIO
 
 /// Library display preferences (app defaults). Keep in step with the Library pane in Settings.
 enum LibraryPreferences {
@@ -10,6 +12,8 @@ enum LibraryPreferences {
     static let keys = [cardSize, sort, launchHost]
     static func cardWidth(_ size: String) -> CGFloat { size == "small" ? 120 : (size == "large" ? 190 : 150) }
     static func favoriteKey(_ computer: String, _ game: Int) -> String { "\(computer)/\(game)" }
+    /// Shared with the engine, which saves the frames (on unless turned off).
+    static let headerLastFrame = "headerLastFrame"
 }
 
 struct LibraryView: View {
@@ -218,7 +222,7 @@ struct LibraryView: View {
         withSheets
         .alert(item: libraryMessage) { message in Alert(title: Text(message.title), message: Text(message.detail), dismissButton: .default(Text("OK"))) }
         .confirmationDialog("Remove \(removal?.name ?? "computer")?", isPresented: removalPresented, titleVisibility: .visible) {
-            if let computer = removal { Button("Remove Computer", role: .destructive) { store.send("remove", ["host": computer.id]) } }
+            if let computer = removal { Button("Remove Computer", role: .destructive) { store.send("remove", ["host": computer.id]); ComputerBackdrop.forget(computer.id) } }
         } message: { Text("This removes the saved computer and pairing from this app.") }
         .confirmationDialog("Quit the running app?", isPresented: quitAppPresented, titleVisibility: .visible) {
             if let computer = quitApp { Button("Quit App", role: .destructive) { store.send("quitApp", ["host": computer.id]) } }
@@ -273,7 +277,9 @@ struct LibraryView: View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ComputerHero(computer: computer, summary: summary(computer), backdrop: backdropArtwork(computer)) {
+                    ComputerHero(computer: computer, summary: summary(computer), width: geometry.size.width,
+                                 // Reload after a stream: the engine has just saved its last frame.
+                                 refresh: store.streamActive ? 1 : 0) {
                         heroAction(computer)
                         SettingsLink { HeroCircleLabel(symbol: "slider.horizontal.3") }
                             .buttonStyle(.plain).help("Streaming settings")
@@ -296,12 +302,6 @@ struct LibraryView: View {
         let height = (store.values["height"] as? NSNumber)?.intValue ?? 1080
         let fps = (store.values["fps"] as? NSNumber)?.intValue ?? 60
         return "\(computer.status) · \(width)×\(height) · \(fps) fps"
-    }
-
-    /// Desktop's artwork, else the first game with artwork, blurred behind the header.
-    private func backdropArtwork(_ computer: Computer) -> String {
-        let withArtwork = computer.apps.filter { !$0.artwork.isEmpty && !$0.hidden }
-        return (withArtwork.first { $0.name == "Desktop" } ?? withArtwork.first)?.artwork ?? ""
     }
 
     /// The header's main button: resume, connect to Desktop or the running app,
@@ -577,16 +577,17 @@ struct GameCard: View {
     }
 }
 
-/// The top of a computer's home: its artwork blurred behind, icon, name,
-/// summary, address and host details, and the actions. Layout inspired by
-/// Moonlight macOS Enhanced (github.com/skyhua0224/moonlight-macos-enhanced).
+/// The top of a computer's home: a frosted picture of the computer behind its
+/// icon, name, summary, address and host details, and the actions. Layout
+/// inspired by Moonlight macOS Enhanced (github.com/skyhua0224/moonlight-macos-enhanced).
 struct ComputerHero<Actions: View>: View {
     let computer: Computer
     let summary: String
-    let backdrop: String
+    let width: CGFloat
+    var refresh = 0
     @ViewBuilder let actions: Actions
     @Environment(\.crimsonGlassEnabled) private var crimson
-    @State private var artwork: NSImage?
+    @State private var picture: NSImage?
 
     private var details: [(symbol: String, text: String)] {
         var list: [(symbol: String, text: String)] = []
@@ -596,9 +597,12 @@ struct ComputerHero<Actions: View>: View {
         if !computer.serverVersion.isEmpty { list.append(("server.rack", "Host \(computer.serverVersion)")) }
         return list
     }
+    /// About a third of the window, like a wallpaper banner.
+    private var height: CGFloat { min(500, max(340, width * 0.36)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            Spacer(minLength: 0)
             Image(systemName: "desktopcomputer").font(.system(size: 30, weight: .medium))
                 .foregroundStyle(NativeCrimsonTheme.tint(crimson))
                 .frame(width: 68, height: 68)
@@ -623,23 +627,25 @@ struct ComputerHero<Actions: View>: View {
             HStack(spacing: 12) { actions }.padding(.top, 6)
         }
         .padding(.horizontal, 40).padding(.top, 40).padding(.bottom, 32)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
         .background { backdropLayer }
         .clipped()
-        .task(id: backdrop) {
-            artwork = nil
-            guard let url = URL(string: backdrop), url.isFileURL else { return }
-            let data = await Task.detached(priority: .utility) { try? Data(contentsOf: url, options: .mappedIfSafe) }.value
-            guard !Task.isCancelled, let data else { return }
-            artwork = NSImage(data: data)
+        // Width in 100 pt steps, so resizing does not re-blur every frame.
+        .task(id: "\(computer.id)/\(computer.apps.map(\.artwork).joined())/\(refresh)/\(Int(width / 100))") {
+            let next = await ComputerBackdrop.load(computer, displayWidth: width, grey: !computer.online && !computer.unknown)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: NativeCrimsonTheme.motion(0.3))) { picture = next }
         }
     }
 
     private var backdropLayer: some View {
         ZStack {
             NativeCrimsonTheme.surfaceColor(crimson)
-            if let artwork {
-                Image(nsImage: artwork).resizable().scaledToFill().blur(radius: 48).opacity(0.5)
+            if let picture {
+                // Already blurred once (ComputerBackdrop); drawn as a plain image.
+                Image(nsImage: picture).resizable().scaledToFill().transition(.opacity)
+                // Keep the text readable on any picture.
+                LinearGradient(colors: [NativeCrimsonTheme.surfaceColor(crimson).opacity(0.65), .clear], startPoint: .leading, endPoint: .trailing)
             } else {
                 RadialGradient(colors: [NativeCrimsonTheme.tint(crimson).opacity(0.28), .clear], center: .topTrailing, startRadius: 0, endRadius: 520)
             }
@@ -647,6 +653,94 @@ struct ComputerHero<Actions: View>: View {
             LinearGradient(colors: [.clear, NativeCrimsonTheme.surfaceColor(crimson)], startPoint: .center, endPoint: .bottom)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The header picture of a computer, blurred once and cached, never while drawing.
+/// Order: the stream's last frame of Desktop, else the newest last frame of any of
+/// its apps (saved by the engine when a stream ends, see app/native/nativebackdrop.mm),
+/// else a wide Desktop picture from the host, else any box art; nil draws the gradient.
+enum ComputerBackdrop {
+    static var folder: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("MoonlightLG/LastFrames", isDirectory: true)
+    }
+    private static func safe(_ value: String) -> String { value.filter { $0.isLetter || $0.isNumber || $0 == "-" } }
+    static func frameURL(_ computer: String, _ app: Int) -> URL? {
+        folder?.appendingPathComponent("\(safe(computer))-\(app).jpg")
+    }
+    /// Deletes a computer's saved frames (removed computer), or all of them.
+    static func forget(_ computer: String? = nil) {
+        guard let folder, let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
+        let prefix = computer.map { safe($0) + "-" }
+        for file in files where prefix == nil || file.lastPathComponent.hasPrefix(prefix!) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    private static let cache = NSCache<NSString, NSImage>()
+    private static let context = CIContext(options: [.useSoftwareRenderer: false])
+
+    static func load(_ computer: Computer, displayWidth: CGFloat, grey: Bool) async -> NSImage? {
+        let lastFrames = UserDefaults(suiteName: NativeCrimsonTheme.suite)?.object(forKey: LibraryPreferences.headerLastFrame) as? Bool ?? true
+        let apps = computer.apps.filter { !$0.hidden }.map { (id: $0.id, desktop: $0.name == "Desktop", artwork: $0.artwork) }
+        let id = computer.id
+        return await Task.detached(priority: .userInitiated) { () -> NSImage? in
+            var candidates: [(url: URL, radius: CGFloat)] = []
+            if lastFrames {
+                var best: (url: URL, date: Date, desktop: Bool)?
+                for app in apps {
+                    guard let url = frameURL(id, app.id),
+                          let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { continue }
+                    if best == nil || (app.desktop && !best!.desktop) || (app.desktop == best!.desktop && date > best!.date) {
+                        best = (url, date, app.desktop)
+                    }
+                }
+                // A small 960 px frame, so it is shown frosted.
+                if let best { candidates.append((best.url, 25)) }
+            }
+            let art = apps.compactMap { app -> (URL, Bool)? in
+                guard let url = URL(string: app.artwork), url.isFileURL else { return nil }
+                return (url, app.desktop)
+            }
+            if let desktop = art.first(where: { $0.1 && isWide($0.0) }) { candidates.append((desktop.0, 8)) }
+            if let any = art.first { candidates.append((any.0, 30)) }
+            for candidate in candidates {
+                if let image = frosted(candidate.url, radius: candidate.radius, displayWidth: displayWidth, grey: grey) { return image }
+            }
+            return nil
+        }.value
+    }
+
+    private static func isWide(_ url: URL) -> Bool {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Double,
+              let height = properties[kCGImagePropertyPixelHeight] as? Double else { return false }
+        return width >= height * 1.2
+    }
+
+    /// Gaussian blur of `radius` points at the shown width, colors lifted a little;
+    /// grey and paler for a computer that is off.
+    private static func frosted(_ url: URL, radius: CGFloat, displayWidth: CGFloat, grey: Bool) -> NSImage? {
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        let key = "\(url.path)/\(modified)/\(radius)/\(Int(displayWidth / 100))/\(grey)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1280] as CFDictionary) else { return nil }
+        let input = CIImage(cgImage: decoded)
+        var output = input.clampedToExtent()
+            .applyingGaussianBlur(sigma: Double(max(1, radius * CGFloat(decoded.width) / max(displayWidth, 200))))
+        output = output.applyingFilter("CIColorControls", parameters: [
+            kCIInputSaturationKey: grey ? 0 : 1.15,
+            kCIInputBrightnessKey: grey ? -0.08 : 0])
+        guard let result = context.createCGImage(output.cropped(to: input.extent), from: input.extent) else { return nil }
+        let image = NSImage(cgImage: result, size: NSSize(width: result.width, height: result.height))
+        cache.setObject(image, forKey: key)
+        return image
     }
 }
 

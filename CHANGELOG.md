@@ -1,5 +1,15 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.4.0U — Frosted computer header
+
+Approach from [Moonlight macOS Enhanced](https://github.com/skyhua0224/moonlight-macos-enhanced) by skyhua0224; MoonlightLG's own implementation.
+
+- 🖼️ The computer page's header shows a frosted picture of the computer: the last frame of your most recent stream (Desktop first), else a wide Desktop picture from the host, else box art. Computers that are off show it in grey.
+- 🎞️ The engine keeps a frame every two seconds after a stream settles and, when the stream ends, saves the last one as a 960 px JPEG in `~/Library/Application Support/MoonlightLG/LastFrames`. It never leaves the Mac.
+- ⚡ The picture is blurred once in the background and cached, instead of a live blur while drawing. The header is about a third of the window tall and fades into the Apps section.
+- ⚙️ **Settings → Library → Computer Page**: turn off **Use Last Stream Frame as Header**, or **Delete Saved Frames**. Removing a computer deletes its frames.
+- Internal build 89.
+
 ## 🌙 1.4.3.1U — Lighter connection screen
 
 - ⚡ The connection animation draws at the same bounded resolution as the startup animation (at most 1280×800 pixels, scaled to the window). The scene looks the same; a maximized Retina window no longer renders every physical pixel, so the GPU load matches startup.

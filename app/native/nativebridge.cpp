@@ -8,6 +8,7 @@
 #include "streaming/streamutils.h"
 #include "nativeapplication.h"
 #include "nativerecorder.h"
+#include "nativebackdrop.h"
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -436,6 +437,7 @@ void NativeBridge::startStream(const QStringList& args) {
         const QString host = args.size() >= 11 ? args[9] : args[3];
         const QString game = args.size() >= 11 ? args[10] : "Game " + args[4];
         nativeRecorderSetLabels(host.toUtf8().constData(), args.size() >= 11 ? game.toUtf8().constData() : nullptr);
+        nativeBackdropBegin(args[3].toUtf8().constData(), appId);
         // Optional library window frame: the stream opens in its place.
         double frame[4] = {};
         bool frameValid = args.size() == 15;

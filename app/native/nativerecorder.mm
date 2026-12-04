@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #include "nativerecorder.h"
+#include "nativebackdrop.h"
 #include "nativetitlebar.h"
 #include "nativeoverlay.h"
 #include "../../recording/RecorderABI.h"
@@ -110,6 +111,7 @@ void nativeRecorderQuiesce() {
 }
 void nativeRecorderStop() {
     nativeRecorderQuiesce();
+    nativeBackdropSave();
     void* ending=nullptr;
     {std::unique_lock<std::shared_mutex> lock(lifetime);ending=instance;instance=nullptr;}
     if(ending) api->destroy(ending);
@@ -139,6 +141,7 @@ void nativeRecorderVideo(PDECODE_UNIT du) {
     api->video(instance,frame.chunks,frame.count,du->rtpTimestamp,du->receiveTimeUs,du->frameType==FRAME_TYPE_IDR);
 }
 void nativeRecorderPixel(const AVFrame* frame) {
+    nativeBackdropFrame(frame); // the computer home's header picture
     if(!(wanted.load(std::memory_order_acquire)&2)) return;
     std::shared_lock<std::shared_mutex> lock(lifetime,std::try_to_lock);
     if(!lock || !instance) return;
