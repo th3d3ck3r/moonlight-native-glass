@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.4.5.1U — Thumbnails while the stream is hidden
+
+- 🖼️ Recordings made thumbnails and read clip details only after a disconnect. They now wait only while the stream window is on screen: hide the stream (⇧⌃⌥Q or the red button) and new clips get their thumbnail, header picture and details right away. Playback in Recordings is still paused when the stream window comes back.
+- Internal build 95.
+
 ## 🌙 1.4.5.0U — Recordings header
 
 - 🎬 Recordings opens with a header like the computer page: the shown clip's thumbnail, blurred, behind its game, host, date and length.

@@ -7,6 +7,7 @@ final class NativeAppDelegate: NSObject, NSApplicationDelegate {
     weak var boot: NativeBootPresentation?
     var statusMenu: NativeStatusMenu?
     var seekOptimization: AnyCancellable?
+    var recordingsBusy: AnyCancellable?
     var openPrimaryWindow: (() -> Void)?
     func applicationDidFinishLaunching(_ notification: Notification) {
         if CommandLine.arguments.contains("--design-preview") {
@@ -144,8 +145,14 @@ private struct NativeStatusActions: View {
             delegate.seekOptimization = store.$streamActive.removeDuplicates().receive(on: DispatchQueue.main).sink { active in
                 RecordingSeekOptimizer.shared.setStreaming(active)
                 RecordingSeekOptimizer.shared.resume()
-                Task { @MainActor in RecordingLibrary.shared.setStreaming(active) }
             }
+            // Recordings hold back thumbnails, details and playback only while the
+            // stream window is on screen. With it hidden you are in the library, so
+            // clips saved by shortcut get their thumbnails at once.
+            delegate.recordingsBusy = store.$streamActive.combineLatest(store.$menuState.map(\.visible))
+                .map { $0 && $1 }.removeDuplicates().receive(on: DispatchQueue.main).sink { busy in
+                    Task { @MainActor in RecordingLibrary.shared.setStreaming(busy) }
+                }
             let openLibrary: () -> Void = {
                     // One window: during a visible stream, swap to the library in place.
                     if store.streamWindowExists && store.menuState.visible { store.menuAction(200); return }
