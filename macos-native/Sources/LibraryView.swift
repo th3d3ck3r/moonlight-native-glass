@@ -634,7 +634,7 @@ struct ComputerHero<Actions: View>: View {
         .task(id: "\(computer.id)/\(computer.apps.map(\.artwork).joined())/\(refresh)/\(Int(width / 100))") {
             let next = await ComputerBackdrop.load(computer, displayWidth: width, grey: !computer.online && !computer.unknown)
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: NativeCrimsonTheme.motion(0.3))) { picture = next }
+            withAnimation(NativeCrimsonTheme.motion(0.3)) { picture = next }
         }
     }
 
