@@ -205,9 +205,9 @@ import XCTest
             .withOffset(CGVector(dx: 26, dy: 8)).click()
         // Form rows are created lazily: when the group sits near the bottom
         // edge, its last row (Add Button) only exists once scrolled into view.
-        let add = window.descendants(matching: .any)["Add Button"].firstMatch
-        for _ in 0..<4 where !add.waitForExistence(timeout: 2) { window.scrollViews.firstMatch.swipeUp() }
-        XCTAssertTrue(add.waitForExistence(timeout: 3), "Control bar customization must expand")
+        let addButton = window.descendants(matching: .any)["Add Button"].firstMatch
+        for _ in 0..<4 where !addButton.waitForExistence(timeout: 2) { window.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(addButton.waitForExistence(timeout: 3), "Control bar customization must expand")
         let shot = XCTAttachment(screenshot: window.screenshot()); shot.name = "settings-overlay"; shot.lifetime = .keepAlways; add(shot)
         app.terminate()
     }
