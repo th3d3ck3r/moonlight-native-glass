@@ -196,17 +196,30 @@ import XCTest
         XCTAssertTrue(graphs.exists, "Stream graphs setting missing")
         graphs.click(); graphs.click()
         let customization = window.disclosureTriangles["overlay-button-customization"]
-        for _ in 0..<8 { if customization.isHittable { break }; window.scrollViews.firstMatch.swipeUp() }
-        XCTAssertTrue(customization.exists, "Control bar customization missing")
-        // Its observed AX frame includes the label and left form padding.
-        // Clicking the label center does not toggle the native disclosure;
-        // target the arrow, 26 points from that frame's leading edge.
-        customization.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
-            .withOffset(CGVector(dx: 26, dy: 8)).click()
-        // Form rows are created lazily: when the group sits near the bottom
-        // edge, its last row (Add Button) only exists once scrolled into view.
+        XCTAssertTrue(customization.waitForExistence(timeout: 5), "Control bar customization missing")
+        // Scroll until the whole disclosure row sits inside the window. Do not
+        // wait for isHittable: SwiftUI can report the triangle as not hittable
+        // while it is visible, and over-scrolling only pushes it further away.
+        let form = window.scrollViews.containing(.disclosureTriangle, identifier: "overlay-button-customization").firstMatch
+        let visible = window.frame.insetBy(dx: 0, dy: 40)
+        for _ in 0..<8 where !visible.contains(customization.frame) {
+            if customization.frame.midY > visible.midY { form.swipeUp(velocity: .slow) } else { form.swipeDown(velocity: .slow) }
+        }
+        print("overlay-settings-test window=\(window.frame) triangle=\(customization.frame) hittable=\(customization.isHittable)")
         let addButton = window.descendants(matching: .any)["Add Button"].firstMatch
-        for _ in 0..<4 where !addButton.waitForExistence(timeout: 2) { window.scrollViews.firstMatch.swipeUp() }
+        // Its observed AX frame includes the label and left form padding.
+        // Clicking the label center does not toggle the native disclosure, so
+        // target the arrow, 26 points in; fall back to the element itself.
+        let clicks: [() -> Void] = [
+            { customization.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 26, dy: 8)).click() },
+            { customization.click() }
+        ]
+        for click in clicks where !addButton.exists {
+            click()
+            // Form rows are created lazily: the last row (Add Button) may only
+            // exist once it is scrolled into view.
+            for _ in 0..<4 where !addButton.waitForExistence(timeout: 2) { form.swipeUp(velocity: .slow) }
+        }
         XCTAssertTrue(addButton.waitForExistence(timeout: 3), "Control bar customization must expand")
         let shot = XCTAttachment(screenshot: window.screenshot()); shot.name = "settings-overlay"; shot.lifetime = .keepAlways; add(shot)
         app.terminate()
