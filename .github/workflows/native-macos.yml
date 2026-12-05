@@ -180,6 +180,15 @@ jobs:
           if-no-files-found: error
       - name: Build app and verify bundle
         run: bash scripts/build-native-macos.sh '${{ matrix.architecture }}'
+      - name: Export compiled visuals for Command Line Tools builds
+        if: matrix.architecture == 'arm64'
+        run: python3 scripts/refresh-prebuilt-visuals.py build/prebuilt-visual-resources
+      - uses: actions/upload-artifact@v6
+        if: matrix.architecture == 'arm64'
+        with:
+          name: Prebuilt-Visual-Resources
+          path: build/prebuilt-visual-resources/*
+          if-no-files-found: error
       - name: Launch the packaged frontend with saved Touch Bar modes
         if: matrix.architecture == 'arm64'
         run: python3 tests/native/frontend_launch_smoke.py 'build/native-arm64/MoonlightLG.app' build/frontend-launch-captures

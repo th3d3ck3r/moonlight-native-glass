@@ -99,7 +99,9 @@ import XCTest
         // Capture the native expansion and verify startup-only chrome.
         XCTAssertFalse(window.buttons["Add Computer"].exists, "Library must not exist behind startup")
         XCTAssertFalse(window.searchFields.firstMatch.exists, "Startup must have no search toolbar")
-        XCTAssertTrue(window.buttons[XCUIIdentifierCloseWindow].exists, "Keep the real window buttons")
+        // Since 1.4.1.3U the startup animation hides the title bar buttons; they return after it.
+        let closeButton = window.buttons[XCUIIdentifierCloseWindow]
+        XCTAssertFalse(closeButton.exists && closeButton.isHittable, "Startup hides the window buttons")
         Thread.sleep(forTimeInterval: 0.6)
         let frame = window.frame
         XCTAssertEqual(app.windows.count, 1, "Boot must not create a second window")
@@ -110,6 +112,7 @@ import XCTest
         XCTAssertTrue(window.exists)
         XCTAssertEqual(window.frame, frame, "Crossfade must retain the same window and size")
         XCTAssertTrue(window.buttons["Add Computer"].isHittable, "Library controls must become available after boot")
+        XCTAssertTrue(window.buttons[XCUIIdentifierCloseWindow].waitForExistence(timeout: 5), "The real window buttons return after boot")
         let library = XCTAttachment(screenshot: window.screenshot())
         library.name = "library-after-boot"; library.lifetime = .keepAlways; add(library)
         window.buttons["Add Computer"].click()

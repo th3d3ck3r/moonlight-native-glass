@@ -44,3 +44,6 @@ void nativeAttachStreamWindow(SDL_Window* window);
 void nativeRestoreConnectionWindow();
 
 void nativeConfirmConnectionQuit(const char* app);
+
+// Called when the stream window hides while the stream keeps running.
+void nativeSetStreamWindowHideHook(void (*hook)());

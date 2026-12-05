@@ -3,6 +3,7 @@
 #import <ImageIO/ImageIO.h>
 #import <CoreVideo/CoreVideo.h>
 #include "nativebackdrop.h"
+#include "nativeapplication.h"
 #include <Limelight.h>
 #include <cctype>
 #include <mutex>
@@ -32,6 +33,7 @@ std::string safe(const char* value) {
 }
 
 void nativeBackdropBegin(const char* host, int app) {
+    nativeSetStreamWindowHideHook(nativeBackdropSnapshot);
     std::lock_guard<std::mutex> guard(lock);
     releaseLatest(); firstUs = keptUs = 0; target.clear();
     const std::string name = safe(host);
