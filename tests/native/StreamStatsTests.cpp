@@ -1,4 +1,7 @@
 #include "../../app/native/nativestreamstats.h"
+// Compiled in, so the single-file test command stays the same.
+#include "../../app/native/nativerenderstats.cpp"
+#include <cstring>
 #include <cassert>
 #include <cstdio>
 using namespace NativeStreamStats;
@@ -25,5 +28,24 @@ int main() {
     assert(warningLevel(rows[0])==0 && warningLevel(rows[4])==0 && warningLevel(rows[5])==0 && warningLevel(rows[6])==0);
     assert(warningLevel(parse("Average network latency: 45 ms")[0])==1 && warningLevel(parse("Average network latency: 80 ms")[0])==2);
     assert(warningLevel(parse("Frames dropped due to network jitter: 6.5%")[0])==2 && warningLevel(parse("Host processing latency min/max/average: 1/30/12 ms")[0])==1);
-    puts("PASS: unchanged stream readings, average latency selection, unavailable values, bounded history, disappeared metrics, statistic groups and warning levels");
+    auto render=parse("Upscaling: MetalFX 1920×1080 → 3456×2160 · HDR\nAverage upscaling time: 1.20 ms (7% of frame)\nSharpening: 40%\nAverage convert time: 0.60 ms\nAverage output time: 0.30 ms\nAverage present time: 4.80 ms");
+    assert(render.size()==6 && !render[0].metric && group(render[0])=="upscaling" && group(render[2])=="upscaling");
+    assert(render[1].metric && render[1].number==1.2 && group(render[1])=="upscaling" && warningLevel(render[1])==0);
+    assert(render[3].number==.6 && group(render[3])=="timing" && render[4].number==.3 && render[5].number==4.8 && group(render[5])=="timing");
+    assert(warningLevel(parse("Average upscaling time: 2.00 ms (12% of frame)")[0])==1 && warningLevel(parse("Average upscaling time: 3.00 ms (18% of frame)")[0])==2);
+    // The Metal renderer's lines, as stringifyVideoStats appends them.
+    char text[1024];
+    nativeRenderStatsBegin(1000.0/60,40);
+    nativeRenderStatsFormat(text,sizeof text); assert(!strcmp(text,"Sharpening: 40%\n"));
+    nativeRenderStatsSetUpscale(NativeUpscaleActive,1920,1080,3456,1944,true);
+    for (int i=0;i<50;++i) { nativeRenderStatsStage(NativeRenderUpscale,1.2); nativeRenderStatsStage(NativeRenderConvert,.6); nativeRenderStatsPresent(4.8); }
+    nativeRenderStatsFormat(text,sizeof text);
+    auto lines=parse(text);
+    assert(lines.size()==5 && lines[0].value=="MetalFX 1920×1080 → 3456×1944 · HDR" && lines[1].number==1.2 && warningLevel(lines[1])==0);
+    int frames=0; assert(nativeRenderStatsUpscaleAverage(&frames)>1.19 && frames==50);
+    assert(nativeRenderStatsFormat(text,12)<12);
+    nativeRenderStatsSetUpscale(NativeUpscalePaused,0,0,0,0,false); nativeRenderStatsFormat(text,sizeof text);
+    assert(strstr(text,"paused") && !strstr(text,"upscaling time") && nativeRenderStatsUpscaleAverage(&frames)<0 && frames==0);
+    nativeRenderStatsBegin(1000.0/60,0); assert(nativeRenderStatsFormat(text,sizeof text)==0 && !text[0]);
+    puts("PASS: unchanged stream readings, average latency selection, unavailable values, bounded history, disappeared metrics, statistic groups and warning levels, renderer steps and MetalFX rows");
 }

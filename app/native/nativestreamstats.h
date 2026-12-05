@@ -36,6 +36,11 @@ inline std::vector<Row> parse(const std::string& text) {
         else if (row.label=="Average decoding time") row.display="Decoding time";
         else if (row.label=="Average frame queue delay") row.display="Frame queue delay";
         else if (row.label.find("Average rendering time")==0) row.display="Rendering time · includes V-sync";
+        // Metal renderer steps (app/native/nativerenderstats.cpp).
+        else if (row.label=="Average convert time") row.display="Convert time";
+        else if (row.label=="Average upscaling time") row.display="Upscale time · MetalFX";
+        else if (row.label=="Average output time") row.display="Output time";
+        else if (row.label=="Average present time") row.display="Present time · until on screen";
         // Only known measured fields produce graphs. Resolution/codec names
         // and unknown diagnostics are kept verbatim, never treated as samples.
         row.metric=row.display!=row.label || row.label=="Bitrate";
@@ -60,6 +65,7 @@ inline std::vector<Row> parse(const std::string& text) {
 // Settings → Overlay → Statistics Shown: rows are shown or hidden by group.
 // Keep the ids in step with OverlaySettings.statGroups in NativeSettingsView.swift.
 inline std::string group(const Row& row) {
+    if (row.label=="Upscaling" || row.label=="Sharpening" || row.label=="Average upscaling time") return "upscaling";
     if (!row.metric) return "details";
     if (row.label=="Bitrate") return "bitrate";
     if (row.display.find("FPS")!=std::string::npos) return "fps";
@@ -76,6 +82,14 @@ inline int warningLevel(const Row& row) {
     if (kind=="drops") { caution=1; problem=5; }                // percent of frames
     else if (kind=="networkLatency") { caution=30; problem=60; } // ms round trip
     else if (kind=="hostLatency") { caution=10; problem=20; }   // ms average
+    else if (kind=="upscaling") {
+        // Share of the frame time, as written after the time: "1.20 ms (7% of frame)".
+        const size_t open=row.value.find('(');
+        if (open==std::string::npos) return 0;
+        char* tail=nullptr; const double share=std::strtod(row.value.c_str()+open+1,&tail);
+        if (tail==row.value.c_str()+open+1 || !std::isfinite(share)) return 0;
+        return share>=15 ? 2 : (share>=10 ? 1 : 0);
+    }
     else return 0;
     return row.number>=problem ? 2 : (row.number>=caution ? 1 : 0);
 }

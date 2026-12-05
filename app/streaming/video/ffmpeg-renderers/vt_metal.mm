@@ -1,4 +1,5 @@
 #include "native/nativeoverlay.h"
+#include "native/nativerenderstats.h"
 // Nasty hack to avoid conflict between AVFoundation and
 // libavutil both defining AVMediaType
 #define AVMediaType AVMediaType_FFmpeg
@@ -19,6 +20,7 @@
 #import <dispatch/dispatch.h>
 #import <Metal/Metal.h>
 #import <MetalKit/MetalKit.h>
+#import <MetalFX/MetalFX.h>
 
 extern "C" {
     #include <libavutil/pixdesc.h>
@@ -45,6 +47,23 @@ struct Vertex
 {
     simd_float4 position;
     simd_float2 texCoord;
+};
+
+// MoonlightLG: matches OutputParams in vt_renderer.metal.
+struct OutputParams
+{
+    simd_float2 sourceTexel;
+    float sharpness;
+    float gain;
+};
+
+// The whole target, for drawing the stream-size picture before upscaling.
+static const Vertex kFullTargetVertices[] =
+{
+    { { -1.0f, -1.0f, 0.0f, 1.0f }, { 0.0f, 1.0f } },
+    { { -1.0f,  1.0f, 0.0f, 1.0f }, { 0.0f, 0.0f } },
+    { {  1.0f, -1.0f, 0.0f, 1.0f }, { 1.0f, 1.0f } },
+    { {  1.0f,  1.0f, 0.0f, 1.0f }, { 1.0f, 0.0f } },
 };
 
 #define MAX_VIDEO_PLANES 3
@@ -128,6 +147,10 @@ public:
             [m_OverlayPipelineState release];
         }
 
+        [m_ConvertPipelineState release];
+        [m_OutputPipelineState release];
+        releaseEffectTextures();
+
         if (m_ShaderLibrary != nullptr) {
             [m_ShaderLibrary release];
         }
@@ -198,6 +221,16 @@ public:
         m_LastDrawableWidth = drawableWidth;
         m_LastDrawableHeight = drawableHeight;
 
+        // MoonlightLG: the upscaled picture matches the video area exactly. A new
+        // area waits until the window stops changing before MetalFX is rebuilt.
+        if (dst.w != m_VideoAreaWidth || dst.h != m_VideoAreaHeight) {
+            // Only a real resize waits; the first frame upscales at once.
+            if (m_VideoAreaWidth != 0) m_VideoAreaChangedUs = LiGetMicroseconds();
+            m_VideoAreaWidth = dst.w;
+            m_VideoAreaHeight = dst.h;
+            releaseUpscaler();
+        }
+
         return true;
     }
 
@@ -244,6 +277,15 @@ public:
         // Stop the display link before changing the Metal layer
         stopDisplayLink();
 
+        // MoonlightLG: SDR brightness above 100% draws SDR video in an extended
+        // range colour space, so an EDR display can show it brighter than SDR white.
+        const bool sdrStream = colorspace != COLORSPACE_REC_2020;
+        m_SdrBoost = sdrStream && m_SdrGain > 1.01f && m_EdrHeadroom > 1.01;
+        m_HdrStream = colorspace == COLORSPACE_REC_2020 && frame->color_trc == AVCOL_TRC_SMPTE2084;
+        if (m_SdrBoost) {
+            m_MetalLayer.wantsExtendedDynamicRangeContent = YES;
+        }
+
         switch (colorspace) {
         case COLORSPACE_REC_709:
             m_MetalLayer.colorspace = newColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceITUR_709);
@@ -265,6 +307,11 @@ public:
             m_MetalLayer.pixelFormat = MTLPixelFormatBGRA8Unorm;
             break;
         }
+        if (m_SdrBoost) {
+            CGColorSpaceRelease(newColorSpace);
+            m_MetalLayer.colorspace = newColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceExtendedSRGB);
+            m_MetalLayer.pixelFormat = MTLPixelFormatRGBA16Float;
+        }
 
         std::array<float, 9> cscMatrix;
         std::array<float, 3> yuvOffsets;
@@ -281,11 +328,19 @@ public:
         paramBuffer.chromaOffset = simd_make_half2(chromaOffset[0],
                                                    chromaOffset[1]);
 
-        // Set the EDR metadata for HDR10 to enable OS tonemapping
-        if (frame->color_trc == AVCOL_TRC_SMPTE2084 && m_MasteringDisplayColorVolume != nullptr) {
+        // Set the EDR metadata for HDR10 to enable OS tonemapping.
+        // MoonlightLG: HDR paper white sets the reference white (203 nits unless
+        // changed); a peak limit replaces the host's mastering brightness.
+        const float paperWhite = m_PaperWhite > 0 ? (float)m_PaperWhite : 203.0f;
+        if (frame->color_trc == AVCOL_TRC_SMPTE2084 && m_PeakLimit > 0) {
+            m_MetalLayer.EDRMetadata = [CAEDRMetadata HDR10MetadataWithMinLuminance:0.005f
+                                                                       maxLuminance:(float)m_PeakLimit
+                                                                 opticalOutputScale:paperWhite];
+        }
+        else if (frame->color_trc == AVCOL_TRC_SMPTE2084 && m_MasteringDisplayColorVolume != nullptr) {
             m_MetalLayer.EDRMetadata = [CAEDRMetadata HDR10MetadataWithDisplayInfo:(__bridge NSData*)m_MasteringDisplayColorVolume
                                                                        contentInfo:(__bridge NSData*)m_ContentLightLevelInfo
-                                                                opticalOutputScale:203.0];
+                                                                opticalOutputScale:paperWhite];
         }
         else {
             m_MetalLayer.EDRMetadata = nullptr;
@@ -338,6 +393,34 @@ public:
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                          "Failed to create overlay pipeline state");
             return false;
+        }
+
+        // MoonlightLG effects: convert into a stream-size picture, then draw it
+        // (MetalFX-upscaled or not) to the window with sharpening and gain.
+        [m_ConvertPipelineState release]; m_ConvertPipelineState = nil;
+        [m_OutputPipelineState release]; m_OutputPipelineState = nil;
+        releaseEffectTextures();
+        m_EffectsPath = (m_UpscaleWanted && !m_UpscaleBlocked) || m_Sharpness > 0 || m_SdrBoost;
+        if (m_EffectsPath) {
+            pipelineDesc = [[MTLRenderPipelineDescriptor new] autorelease];
+            pipelineDesc.vertexFunction = [[m_ShaderLibrary newFunctionWithName:@"vs_draw"] autorelease];
+            pipelineDesc.fragmentFunction = [[m_ShaderLibrary newFunctionWithName:planes == 2 ? @"ps_draw_biplanar" : @"ps_draw_triplanar"] autorelease];
+            pipelineDesc.colorAttachments[0].pixelFormat = kEffectPixelFormat;
+            m_ConvertPipelineState = [m_MetalLayer.device newRenderPipelineStateWithDescriptor:pipelineDesc error:nullptr];
+
+            pipelineDesc = [[MTLRenderPipelineDescriptor new] autorelease];
+            pipelineDesc.vertexFunction = [[m_ShaderLibrary newFunctionWithName:@"vs_draw"] autorelease];
+            pipelineDesc.fragmentFunction = [[m_ShaderLibrary newFunctionWithName:@"ps_draw_output"] autorelease];
+            pipelineDesc.colorAttachments[0].pixelFormat = m_MetalLayer.pixelFormat;
+            m_OutputPipelineState = [m_MetalLayer.device newRenderPipelineStateWithDescriptor:pipelineDesc error:nullptr];
+
+            if (!m_ConvertPipelineState || !m_OutputPipelineState) {
+                // Keep streaming on the standard path rather than failing the stream.
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "MoonlightLG: effect pipelines unavailable; using standard rendering");
+                m_EffectsPath = false;
+                m_SdrBoost = false;
+                if (m_UpscaleWanted) { m_UpscaleBlocked = true; setUpscaleState(NativeUpscaleFailed); }
+            }
         }
 
         m_HdrMetadataChanged = false;
@@ -497,6 +580,12 @@ public:
             }
         }
 
+        // MoonlightLG: MetalFX, sharpening or SDR brightness take the effects path.
+        if (m_EffectsPath && m_ConvertPipelineState && m_OutputPipelineState && ensureConvertTexture(frame)) {
+            renderEffectsIntoDrawable(frame, drawable, cvMetalTextures, planes, asyncPresentation, measureGpuWait);
+            return;
+        }
+
         // Prepare a render pass to render into the next drawable
         auto renderPassDescriptor = [MTLRenderPassDescriptor renderPassDescriptor];
         renderPassDescriptor.colorAttachments[0].texture = drawable.texture;
@@ -508,14 +597,38 @@ public:
 
         // Bind textures and buffers then draw the video region
         [renderEncoder setRenderPipelineState:m_VideoPipelineState];
+        bindVideoPlanes(renderEncoder, commandBuffer, frame, cvMetalTextures, planes);
+        [renderEncoder setFragmentBuffer:m_CscParamsBuffer offset:0 atIndex:0];
+        [renderEncoder setVertexBuffer:m_VideoVertexBuffer offset:0 atIndex:0];
+        [renderEncoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+
+        encodeOverlays(renderEncoder);
+
+        [renderEncoder endEncoding];
+
+        // MoonlightLG: renderer timing (convert, then time until on screen).
+        measureStage(commandBuffer, NativeRenderConvert);
+        measurePresent(drawable);
+
+        // Flip to the newly rendered buffer
+        [commandBuffer presentDrawable:drawable];
+        [commandBuffer commit];
+        finishPresentation(commandBuffer, frame, asyncPresentation, measureGpuWait);
+    }}
+
+    // Binds the frame's planes; VideoToolbox textures are freed when the GPU is done.
+    void bindVideoPlanes(id<MTLRenderCommandEncoder> renderEncoder, id<MTLCommandBuffer> commandBuffer, AVFrame* frame,
+                         std::array<CVMetalTextureRef, MAX_VIDEO_PLANES>& cvMetalTextures, size_t planes)
+    {
         if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
             for (size_t i = 0; i < planes; i++) {
                 [renderEncoder setFragmentTexture:CVMetalTextureGetTexture(cvMetalTextures[i]) atIndex:i];
             }
+            std::array<CVMetalTextureRef, MAX_VIDEO_PLANES> textures = cvMetalTextures;
             [commandBuffer addCompletedHandler:^(id<MTLCommandBuffer>) {
                 // Free textures after completion of rendering per CVMetalTextureCache requirements
                 for (size_t i = 0; i < planes; i++) {
-                    CFRelease(cvMetalTextures[i]);
+                    CFRelease(textures[i]);
                 }
             }];
         }
@@ -524,10 +637,10 @@ public:
                 [renderEncoder setFragmentTexture:mapPlaneForSoftwareFrame(frame, i) atIndex:i];
             }
         }
-        [renderEncoder setFragmentBuffer:m_CscParamsBuffer offset:0 atIndex:0];
-        [renderEncoder setVertexBuffer:m_VideoVertexBuffer offset:0 atIndex:0];
-        [renderEncoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+    }
 
+    void encodeOverlays(id<MTLRenderCommandEncoder> renderEncoder)
+    {
         // Now draw any overlays that are enabled
         for (int i = 0; i < Overlay::OverlayMax; i++) {
             id<MTLTexture> overlayTexture = nullptr;
@@ -573,12 +686,10 @@ public:
             }
         }
 
-        [renderEncoder endEncoding];
+    }
 
-        // Flip to the newly rendered buffer
-        [commandBuffer presentDrawable:drawable];
-        [commandBuffer commit];
-
+    void finishPresentation(id<MTLCommandBuffer> commandBuffer, AVFrame* frame, bool asyncPresentation, bool measureGpuWait)
+    {
         if (asyncPresentation) {
             // The display link owns this frame until the command completes.
             // The completion handler above owns the plane textures.
@@ -593,7 +704,229 @@ public:
                 if (wait > m_MaxGpuWaitUs) m_MaxGpuWaitUs = wait;
             }
         }
-    }}
+    }
+
+    // ---------------------------------------------------------------- MoonlightLG effects
+
+    // Converted and upscaled pictures: 16-bit float keeps HDR (PQ) and SDR detail.
+    static constexpr MTLPixelFormat kEffectPixelFormat = MTLPixelFormatRGBA16Float;
+
+    void renderEffectsIntoDrawable(AVFrame* frame, id<CAMetalDrawable> drawable,
+                                   std::array<CVMetalTextureRef, MAX_VIDEO_PLANES>& cvMetalTextures, size_t planes,
+                                   bool asyncPresentation, bool measureGpuWait)
+    {
+        // Decided first: readying MetalFX can replace the picture we convert into.
+        const bool upscale = prepareUpscale(frame);
+
+        // 1. Convert: the decoded frame to colour, at stream size.
+        auto convertPass = [MTLRenderPassDescriptor renderPassDescriptor];
+        convertPass.colorAttachments[0].texture = m_ConvertTexture;
+        convertPass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+        convertPass.colorAttachments[0].storeAction = MTLStoreActionStore;
+        id<MTLCommandBuffer> convertBuffer = [m_CommandQueue commandBuffer];
+        id<MTLRenderCommandEncoder> encoder = [convertBuffer renderCommandEncoderWithDescriptor:convertPass];
+        [encoder setRenderPipelineState:m_ConvertPipelineState];
+        bindVideoPlanes(encoder, convertBuffer, frame, cvMetalTextures, planes);
+        [encoder setFragmentBuffer:m_CscParamsBuffer offset:0 atIndex:0];
+        [encoder setVertexBytes:kFullTargetVertices length:sizeof(kFullTargetVertices) atIndex:0];
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+        [encoder endEncoding];
+        measureStage(convertBuffer, NativeRenderConvert);
+        [convertBuffer commit];
+
+        // 2. Upscale: MetalFX to the exact video area, when it is larger.
+        id<MTLTexture> source = m_ConvertTexture;
+        if (upscale) {
+            if (@available(macOS 13.0, *)) {
+                id<MTLFXSpatialScaler> scaler = (id<MTLFXSpatialScaler>)m_Scaler;
+                id<MTLCommandBuffer> upscaleBuffer = [m_CommandQueue commandBuffer];
+                scaler.colorTexture = m_ConvertTexture;
+                scaler.outputTexture = m_UpscaledTexture;
+                scaler.inputContentWidth = frame->width;
+                scaler.inputContentHeight = frame->height;
+                [scaler encodeToCommandBuffer:upscaleBuffer];
+                measureStage(upscaleBuffer, NativeRenderUpscale);
+                [upscaleBuffer commit];
+                source = m_UpscaledTexture;
+            }
+        }
+
+        // 3. Output: draw to the window with sharpening and gain, then overlays.
+        auto outputPass = [MTLRenderPassDescriptor renderPassDescriptor];
+        outputPass.colorAttachments[0].texture = drawable.texture;
+        outputPass.colorAttachments[0].loadAction = MTLLoadActionClear;
+        outputPass.colorAttachments[0].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 0.0);
+        outputPass.colorAttachments[0].storeAction = MTLStoreActionStore;
+        id<MTLCommandBuffer> outputBuffer = [m_CommandQueue commandBuffer];
+        encoder = [outputBuffer renderCommandEncoderWithDescriptor:outputPass];
+        OutputParams params;
+        params.sourceTexel = simd_make_float2(1.0f / source.width, 1.0f / source.height);
+        params.sharpness = m_Sharpness / 100.0f;
+        // Values are gamma-encoded (extended sRGB), so a linear gain g is g^(1/2.2).
+        params.gain = m_SdrBoost ? powf(m_SdrGain, 1.0f / 2.2f) : 1.0f;
+        [encoder setRenderPipelineState:m_OutputPipelineState];
+        [encoder setFragmentTexture:source atIndex:0];
+        [encoder setFragmentBytes:&params length:sizeof(params) atIndex:0];
+        [encoder setVertexBuffer:m_VideoVertexBuffer offset:0 atIndex:0];
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+        encodeOverlays(encoder);
+        [encoder endEncoding];
+        measureStage(outputBuffer, NativeRenderOutput);
+        measurePresent(drawable);
+        [outputBuffer presentDrawable:drawable];
+        [outputBuffer commit];
+
+        // The queue runs the three in order, so the output finishing means all did.
+        finishPresentation(outputBuffer, frame, asyncPresentation, measureGpuWait);
+        checkUpscaleBudget();
+    }
+
+    // GPU time of one step, reported when the GPU finishes it.
+    static void measureStage(id<MTLCommandBuffer> commandBuffer, NativeRenderStage stage)
+    {
+        [commandBuffer addCompletedHandler:^(id<MTLCommandBuffer> buffer) {
+            if (buffer.status == MTLCommandBufferStatusCompleted && buffer.GPUEndTime > buffer.GPUStartTime) {
+                nativeRenderStatsStage(stage, (buffer.GPUEndTime - buffer.GPUStartTime) * 1000.0);
+            }
+        }];
+    }
+
+    // Time from handing the frame to macOS until it is on screen.
+    static void measurePresent(id<CAMetalDrawable> drawable)
+    {
+        const CFTimeInterval handedOver = CACurrentMediaTime();
+        [drawable addPresentedHandler:^(id<MTLDrawable> presented) {
+            if (presented.presentedTime > handedOver) {
+                nativeRenderStatsPresent((presented.presentedTime - handedOver) * 1000.0);
+            }
+        }];
+    }
+
+    bool ensureConvertTexture(AVFrame* frame)
+    {
+        if (m_ConvertTexture && (int)m_ConvertTexture.width == frame->width && (int)m_ConvertTexture.height == frame->height) {
+            return true;
+        }
+        [m_ConvertTexture release];
+        auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:kEffectPixelFormat
+                                                                       width:frame->width
+                                                                      height:frame->height
+                                                                   mipmapped:NO];
+        desc.storageMode = MTLStorageModePrivate;
+        desc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+        m_ConvertTexture = [m_MetalLayer.device newTextureWithDescriptor:desc];
+        // A new stream size needs a new upscaler.
+        releaseUpscaler();
+        return m_ConvertTexture != nil;
+    }
+
+    // Decides this frame's upscaling and readies MetalFX; true when it upscales.
+    bool prepareUpscale(AVFrame* frame)
+    {
+        if (!m_UpscaleWanted || m_UpscaleBlocked) {
+            return false;
+        }
+        if (m_VideoAreaWidth <= frame->width || m_VideoAreaHeight <= frame->height) {
+            releaseUpscaler();
+            setUpscaleState(NativeUpscaleNotNeeded);
+            return false;
+        }
+        if (m_Scaler == nil) {
+            // While the window is being resized, keep standard scaling.
+            if (LiGetMicroseconds() - m_VideoAreaChangedUs < 300000) {
+                setUpscaleState(NativeUpscaleResizing);
+                return false;
+            }
+            if (!createUpscaler(frame->width, frame->height, m_VideoAreaWidth, m_VideoAreaHeight)) {
+                m_UpscaleBlocked = true;
+                setUpscaleState(NativeUpscaleFailed);
+                return false;
+            }
+        }
+        setUpscaleState(NativeUpscaleActive, frame->width, frame->height, m_VideoAreaWidth, m_VideoAreaHeight);
+        return true;
+    }
+
+    bool createUpscaler(int inWidth, int inHeight, int outWidth, int outHeight)
+    {
+        if (@available(macOS 13.0, *)) {
+            MTLFXSpatialScalerDescriptor* desc = [[MTLFXSpatialScalerDescriptor new] autorelease];
+            desc.inputWidth = inWidth;
+            desc.inputHeight = inHeight;
+            desc.outputWidth = outWidth;
+            desc.outputHeight = outHeight;
+            desc.colorTextureFormat = kEffectPixelFormat;
+            desc.outputTextureFormat = kEffectPixelFormat;
+            // The converted picture is gamma (SDR) or PQ (HDR) encoded.
+            desc.colorProcessingMode = MTLFXSpatialScalerColorProcessingModePerceptual;
+            id<MTLFXSpatialScaler> scaler = [desc newSpatialScalerWithDevice:m_MetalLayer.device];
+            if (!scaler) {
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "MoonlightLG: MetalFX spatial scaler could not be created");
+                return false;
+            }
+            if (scaler.colorTextureUsage & ~(MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead)) {
+                // The converted picture must also allow what MetalFX needs to read it.
+                auto convertDesc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:kEffectPixelFormat
+                                                                                      width:inWidth height:inHeight mipmapped:NO];
+                convertDesc.storageMode = MTLStorageModePrivate;
+                convertDesc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead | scaler.colorTextureUsage;
+                [m_ConvertTexture release];
+                m_ConvertTexture = [m_MetalLayer.device newTextureWithDescriptor:convertDesc];
+            }
+            auto outputDesc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:kEffectPixelFormat
+                                                                                 width:outWidth height:outHeight mipmapped:NO];
+            outputDesc.storageMode = MTLStorageModePrivate;
+            outputDesc.usage = scaler.outputTextureUsage | MTLTextureUsageShaderRead;
+            m_UpscaledTexture = [m_MetalLayer.device newTextureWithDescriptor:outputDesc];
+            if (!m_UpscaledTexture || !m_ConvertTexture) {
+                [scaler release];
+                [m_UpscaledTexture release]; m_UpscaledTexture = nil;
+                return false;
+            }
+            m_Scaler = scaler;
+            SDL_Log("MoonlightLG: MetalFX upscaling %dx%d to %dx%d%s", inWidth, inHeight, outWidth, outHeight, m_HdrStream ? " (HDR)" : "");
+            return true;
+        }
+        return false;
+    }
+
+    // Latency guard: pause MetalFX for this stream if it takes more than 15% of a frame.
+    void checkUpscaleBudget()
+    {
+        if (m_Scaler == nil || m_UpscaleBlocked) return;
+        int frames = 0;
+        const double average = nativeRenderStatsUpscaleAverage(&frames);
+        if (frames >= 60 && average > m_FrameBudgetMs * 0.15) {
+            SDL_Log("MoonlightLG: MetalFX paused, %.2f ms per frame is over 15%% of %.2f ms", average, m_FrameBudgetMs);
+            m_UpscaleBlocked = true;
+            releaseUpscaler();
+            setUpscaleState(NativeUpscalePaused);
+        }
+    }
+
+    void setUpscaleState(NativeUpscaleState state, int inWidth = 0, int inHeight = 0, int outWidth = 0, int outHeight = 0)
+    {
+        if (state == m_UpscaleState && inWidth == m_ReportedIn[0] && inHeight == m_ReportedIn[1] &&
+                outWidth == m_ReportedOut[0] && outHeight == m_ReportedOut[1]) {
+            return;
+        }
+        m_UpscaleState = state;
+        m_ReportedIn[0] = inWidth; m_ReportedIn[1] = inHeight;
+        m_ReportedOut[0] = outWidth; m_ReportedOut[1] = outHeight;
+        nativeRenderStatsSetUpscale(state, inWidth, inHeight, outWidth, outHeight, m_HdrStream);
+    }
+
+    void releaseUpscaler()
+    {
+        [m_Scaler release]; m_Scaler = nil;
+        [m_UpscaledTexture release]; m_UpscaledTexture = nil;
+    }
+
+    void releaseEffectTextures()
+    {
+        releaseUpscaler();
+        [m_ConvertTexture release]; m_ConvertTexture = nil;
+    }
 
     // Caller frees frame after we return
     virtual void renderFrame(AVFrame* frame) override
@@ -687,6 +1020,15 @@ public:
         m_Window = params->window;
         m_FrameRateRange = CAFrameRateRangeMake(params->frameRate, params->frameRate, params->frameRate);
 
+        // MoonlightLG effects for this stream; all off unless the frontend set them.
+        m_UpscaleWanted = qgetenv("MOONLIGHTLG_UPSCALING") == "metalfx";
+        m_Sharpness = qBound(0, qEnvironmentVariableIntValue("MOONLIGHTLG_SHARPNESS"), 100);
+        const int sdrPercent = qEnvironmentVariableIntValue("MOONLIGHTLG_SDR_BRIGHTNESS");
+        m_SdrGain = sdrPercent > 100 ? qMin(sdrPercent, 400) / 100.0f : 1.0f;
+        m_PaperWhite = qBound(0, qEnvironmentVariableIntValue("MOONLIGHTLG_HDR_PAPER_WHITE"), 1000);
+        m_PeakLimit = qBound(0, qEnvironmentVariableIntValue("MOONLIGHTLG_HDR_PEAK"), 10000);
+        m_FrameBudgetMs = params->frameRate > 0 ? 1000.0 / params->frameRate : 1000.0 / 60;
+
         id<MTLDevice> device = getMetalDevice();
         if (!device) {
             m_InitFailureReason = InitFailureReason::NoSoftwareSupport;
@@ -770,6 +1112,29 @@ public:
 
             // Allow tearing if V-Sync is off (also requires direct display path)
             m_MetalLayer.displaySyncEnabled = params->enableVsync;
+
+            // MoonlightLG effects: the stream's statistics, the display's EDR
+            // headroom (SDR brightness) and whether this Mac can run MetalFX.
+            NSScreen* screen = NSScreen.mainScreen;
+            m_EdrHeadroom = screen ? screen.maximumPotentialExtendedDynamicRangeColorComponentValue : 1.0;
+            nativeRenderStatsBegin(m_FrameBudgetMs, m_Sharpness);
+            if (m_UpscaleWanted) {
+                bool supported = false;
+                if (@available(macOS 13.0, *)) {
+                    supported = NSClassFromString(@"MTLFXSpatialScalerDescriptor") != nil &&
+                                [MTLFXSpatialScalerDescriptor supportsDevice:device];
+                }
+                if (!supported) {
+                    SDL_Log("MoonlightLG: MetalFX is not available on this Mac; using standard scaling");
+                    m_UpscaleBlocked = true;
+                    setUpscaleState(NativeUpscaleUnavailable);
+                }
+            }
+            if (m_UpscaleWanted || m_Sharpness > 0 || m_SdrGain > 1.0f || m_PaperWhite > 0 || m_PeakLimit > 0) {
+                SDL_Log("MoonlightLG: picture effects: MetalFX %s, sharpness %d%%, SDR brightness %.0f%%, HDR paper white %d, HDR peak %d",
+                        m_UpscaleWanted ? (m_UpscaleBlocked ? "unavailable" : "on") : "off",
+                        m_Sharpness, m_SdrGain * 100, m_PaperWhite, m_PeakLimit);
+            }
         }
 
         return true;
@@ -1068,6 +1433,31 @@ private:
     int m_LastFrameHeight;
     int m_LastDrawableWidth;
     int m_LastDrawableHeight;
+
+    // MoonlightLG effects (Settings → Video → Upscaling and Picture), passed by
+    // the frontend as MOONLIGHTLG_* environment variables for this stream.
+    bool m_UpscaleWanted = false;     // MetalFX upscaling on
+    int m_Sharpness = 0;              // 0–100
+    float m_SdrGain = 1.0f;           // SDR brightness on EDR displays (1 = 100%)
+    int m_PaperWhite = 0;             // HDR reference white in nits (0 = 203)
+    int m_PeakLimit = 0;              // HDR peak brightness limit in nits (0 = host's)
+    double m_EdrHeadroom = 1.0;       // the display's potential EDR headroom
+    double m_FrameBudgetMs = 1000.0 / 60;
+    bool m_EffectsPath = false;       // convert → (upscale) → output, instead of one pass
+    bool m_SdrBoost = false;
+    bool m_HdrStream = false;
+    bool m_UpscaleBlocked = false;    // unavailable, failed or paused for this stream
+    id<MTLRenderPipelineState> m_ConvertPipelineState = nil;
+    id<MTLRenderPipelineState> m_OutputPipelineState = nil;
+    id<MTLTexture> m_ConvertTexture = nil;   // stream size
+    id<MTLTexture> m_UpscaledTexture = nil;  // video area size
+    id m_Scaler = nil;                       // id<MTLFXSpatialScaler>
+    int m_VideoAreaWidth = 0;
+    int m_VideoAreaHeight = 0;
+    uint64_t m_VideoAreaChangedUs = 0;
+    NativeUpscaleState m_UpscaleState = NativeUpscaleOff;
+    int m_ReportedIn[2] = {0, 0};
+    int m_ReportedOut[2] = {0, 0};
 };
 
 @implementation DisplayLinkDelegate {

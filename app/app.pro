@@ -165,7 +165,7 @@ macx {
         CONFIG += discord-rpc libplacebo
     }
 
-    LIBS += -lobjc -framework VideoToolbox -framework AVFoundation -framework CoreVideo -framework CoreGraphics -framework CoreMedia -framework AppKit -framework IOKit -framework Metal -framework QuartzCore -framework CoreImage -framework ImageIO
+    LIBS += -lobjc -framework VideoToolbox -framework AVFoundation -framework CoreVideo -framework CoreGraphics -framework CoreMedia -framework AppKit -framework IOKit -framework Metal -framework QuartzCore -framework CoreImage -framework ImageIO -weak_framework MetalFX
     CONFIG += ffmpeg
 }
 
@@ -587,6 +587,6 @@ VERSION = "$$cat(version.txt)"
 DEFINES += VERSION_STR=\\\"$$cat(version.txt)\\\"
 
 macx {
-    SOURCES += native/nativebridge.cpp native/nativeapplication.mm native/nativeoverlay.mm native/nativetitlebar.mm native/nativerecorder.mm native/nativebackdrop.mm
-    HEADERS += native/nativebridge.h native/nativeapplication.h native/nativeoverlay.h native/nativetitlebar.h native/nativeplaybackvolume.h native/nativehardware.inc native/nativetouchbar.inc native/nativestreamstats.h native/nativestreamstats.inc native/nativerecorder.h native/nativebackdrop.h native/nativetheme.h
+    SOURCES += native/nativebridge.cpp native/nativeapplication.mm native/nativeoverlay.mm native/nativetitlebar.mm native/nativerecorder.mm native/nativebackdrop.mm native/nativerenderstats.cpp
+    HEADERS += native/nativebridge.h native/nativeapplication.h native/nativeoverlay.h native/nativetitlebar.h native/nativeplaybackvolume.h native/nativehardware.inc native/nativetouchbar.inc native/nativestreamstats.h native/nativestreamstats.inc native/nativerecorder.h native/nativebackdrop.h native/nativerenderstats.h native/nativetheme.h
 }

@@ -59,3 +59,34 @@ fragment half4 ps_draw_rgb(Vertex v [[ stage_in ]],
 {
     return rgbTexture.sample(s, v.texCoords);
 }
+
+// MoonlightLG: draws the converted (and possibly MetalFX-upscaled) picture to
+// the window. Optional sharpening is a contrast-limited unsharp mask: the
+// result is clamped to the neighbourhood's range, so edges get crisper
+// without bright or dark halos. Gain brightens SDR video on EDR displays
+// (the window then uses an extended range colour space).
+struct OutputParams
+{
+    float2 sourceTexel;  // 1 / source size in pixels
+    float sharpness;     // 0 (off) to 1
+    float gain;          // 1 = unchanged
+};
+
+fragment half4 ps_draw_output(Vertex v [[ stage_in ]],
+                              constant OutputParams &params [[ buffer(0) ]],
+                              texture2d<half> source [[ texture(0) ]])
+{
+    half3 color = source.sample(s, v.texCoords).rgb;
+    if (params.sharpness > 0.0) {
+        float2 t = params.sourceTexel;
+        half3 up = source.sample(s, v.texCoords + float2(0, -t.y)).rgb;
+        half3 down = source.sample(s, v.texCoords + float2(0, t.y)).rgb;
+        half3 left = source.sample(s, v.texCoords + float2(-t.x, 0)).rgb;
+        half3 right = source.sample(s, v.texCoords + float2(t.x, 0)).rgb;
+        half3 lowest = min(color, min(min(up, down), min(left, right)));
+        half3 highest = max(color, max(max(up, down), max(left, right)));
+        half3 blur = (up + down + left + right) * 0.25h;
+        color = clamp(color + (color - blur) * half(params.sharpness * 1.5), lowest, highest);
+    }
+    return half4(color * half(params.gain), 1.0h);
+}

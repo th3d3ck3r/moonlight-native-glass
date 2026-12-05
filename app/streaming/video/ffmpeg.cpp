@@ -1,6 +1,7 @@
 #include "native/nativerecorder.h"
 #ifdef Q_OS_MACOS
 #include "native/nativeoverlay.h"
+#include "native/nativerenderstats.h"
 #endif
 #include <Limelight.h>
 #include "ffmpeg.h"
@@ -978,6 +979,11 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
 
         offset += ret;
     }
+
+#ifdef Q_OS_DARWIN
+    // MoonlightLG: the Metal renderer's upscaling state and per-step GPU times.
+    offset += nativeRenderStatsFormat(&output[offset], length - offset);
+#endif
 }
 
 void FFmpegVideoDecoder::logVideoStats(VIDEO_STATS& stats, const char* title)
@@ -1013,7 +1019,10 @@ IFFmpegRenderer* FFmpegVideoDecoder::createHwAccelRenderer(const AVCodecHWConfig
         case AV_HWDEVICE_TYPE_VIDEOTOOLBOX:
             // Prefer the libplacebo (on MoltenVK) renderer unless explicitly opted out
 #ifdef HAVE_LIBPLACEBO_VULKAN
-            if (params->renderer == StreamingPreferences::RS_AUTO || params->renderer == StreamingPreferences::RS_VULKAN) {
+            // MoonlightLG: MetalFX, sharpening and brightness live in the Metal renderer,
+            // so Automatic picks Metal while any of them is on.
+            if ((params->renderer == StreamingPreferences::RS_AUTO && qgetenv("MOONLIGHTLG_METAL_EFFECTS") != "1") ||
+                    params->renderer == StreamingPreferences::RS_VULKAN) {
                 return new PlVkRenderer(hwDecodeCfg->device_type);
             }
 #endif
