@@ -365,14 +365,14 @@ int main(int argc,char** argv) { @autoreleasepool {
     capture(windowControls,[directory stringByAppendingPathComponent:@"touchbar-window.png"]);
     navigate(windowControls,@"touch.back");
     NSButton* next=[panel valueForKey:@"next"],*previousPage=[panel valueForKey:@"previous"];
-    for (int i=0;i<6;++i) {
+    for (int i=0;i<8;++i) {
         check([[readings valueForKey:@"page"] intValue]==i,"Every detailed statistics page must be reachable");
         capture(dashboard,[directory stringByAppendingPathComponent:[NSString stringWithFormat:@"touchbar-info-%d.png",i]]);
         check(readings.frame.size.width>=300 && NSMaxX(readings.frame)<=panel.bounds.size.width,"Measurements must remain visible beside the compact pager");
         [next performClick:nil]; pump();
     }
-    check([[readings valueForKey:@"page"] intValue]==0,"Next page wraps through all six pages");
-    [previousPage performClick:nil]; check([[readings valueForKey:@"page"] intValue]==5,"Previous page wraps to I/O");
+    check([[readings valueForKey:@"page"] intValue]==0,"Next page wraps through all eight pages");
+    [previousPage performClick:nil]; check([[readings valueForKey:@"page"] intValue]==7,"Previous page wraps to I/O");
     capture(dashboard,[directory stringByAppendingPathComponent:@"touchbar-info-wide.png"],1085);
     navigate(more,@"touch.audio");
     capture(audio,[directory stringByAppendingPathComponent:@"touchbar-audio-wide.png"],1085);
@@ -490,8 +490,8 @@ int main(int argc,char** argv) { @autoreleasepool {
     NSView* surfacePanel=((NSCustomTouchBarItem*)[animated itemForIdentifier:@"touch.detail"]).view;
     NSView* surfaceReadings=[surfacePanel valueForKey:@"dashboard"];
     NSButton* surfaceNext=[surfacePanel valueForKey:@"next"];
-    for (int page=0;page<6;++page) {
-        check([[surfaceReadings valueForKey:@"page"] intValue]==page,"All six animated statistics pages remain reachable");
+    for (int page=0;page<8;++page) {
+        check([[surfaceReadings valueForKey:@"page"] intValue]==page,"All eight animated statistics pages remain reachable");
         [surfaceNext performClick:nil];
     }
     captureSurface(surface,[directory stringByAppendingPathComponent:@"touchbar-surface-details.png"],685);

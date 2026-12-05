@@ -1,5 +1,19 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.0U — Rendering: MetalFX, sharpening, brightness and timing
+
+Everything here is off by default and set in **Settings → Video**. It applies to the next stream and uses the Metal renderer (Automatic picks Metal while any of it is on).
+
+- 🔍 **MetalFX upscaling** (Apple Silicon): stream at a lower resolution and the Mac upscales to the window's exact pixel size with Apple's MetalFX Spatial upscaler, at any window shape (the picture keeps its aspect ratio). Only when the window is larger than the stream; standard scaling while you resize. HDR streams are upscaled in their PQ form. Quick setup buttons stream at 1080p or 1440p.
+- 🛡️ **Latency guard:** if upscaling averages more than 15% of a frame's time, MetalFX pauses for that stream and standard scaling takes over. It runs in the same frame, so frames are not held back.
+- ✨ **Sharpening** (0–100%), with or without upscaling: a contrast-limited unsharp mask that adds no halos.
+- ☀️ **HDR brightness:** paper white (how bright normal content in an HDR stream looks) and a peak brightness limit. Only the HDR information given to macOS changes.
+- 🔆 **SDR brightness** (100–300%) for streams that aren't HDR, on displays with EDR headroom such as XDR or HDR displays.
+- ⏱️ **Renderer timing:** the stats overlay shows the Upscaling state and sizes (`MetalFX 1920×1080 → 3456×1944`), upscale time with its share of the frame (amber from 10%, red from 15%), sharpening, and convert, output and present (until on screen) times. **Settings → Overlay → Upscaling and Sharpening** shows or hides the MetalFX rows.
+- 🎛️ **Touch Bar:** new **Render** (convert, output, present) and **FX** (mode, size, upscale time, with warning colours) pages, eight in all; the FPS card reads **FPS · FX** while upscaling. The FX page follows the overlay's Upscaling switch.
+- 🧩 Engine changes in `vt_metal.mm` (effects pipeline and timing) and `ffmpeg.cpp` (renderer stats lines; Automatic prefers Metal for these effects), recorded in the streaming-boundary check. New `app/native/nativerenderstats.cpp`, covered by the stream stats test.
+- Internal build 96.
+
 ## 🌙 1.4.5.1U — Thumbnails while the stream is hidden
 
 - 🖼️ Recordings made thumbnails and read clip details only after a disconnect. They now wait only while the stream window is on screen: hide the stream (⇧⌃⌥Q or the red button) and new clips get their thumbnail, header picture and details right away. Playback in Recordings is still paused when the stream window comes back.

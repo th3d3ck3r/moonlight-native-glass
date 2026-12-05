@@ -58,8 +58,12 @@ static NSButton* touchButton(NSString* title,NSString* symbol,id target,SEL acti
     return button;
 }
 
+// Stream metrics come first, in the order of the history prefixes below.
 enum MLTouchMetric { TouchFPS,TouchRTT,TouchBitrate,TouchDecode,TouchHost,TouchQueue,TouchRender,
-    TouchDrops,TouchJitter,TouchRenderFPS,TouchCPU,TouchRAM,TouchGPU,TouchRX,TouchTX,TouchMetricCount };
+    TouchDrops,TouchJitter,TouchRenderFPS,TouchConvert,TouchUpscale,TouchOutput,TouchPresent,
+    TouchCPU,TouchRAM,TouchGPU,TouchRX,TouchTX,TouchMetricCount };
+// Statistics pages: Live, Video, Time, Render, FX (MetalFX), Drops, Mac, I/O.
+static const NSInteger kTouchStatPages=8, kTouchFXPage=4;
 @interface MLTouchDashboard : NSView {
     MLHardwareReading previous;
     double previousTime;
@@ -73,6 +77,7 @@ enum MLTouchMetric { TouchFPS,TouchRTT,TouchBitrate,TouchDecode,TouchHost,TouchQ
 @property(nonatomic,assign) BOOL inlineMode;
 @property(nonatomic,assign) CGFloat moonCenter;
 @property(nonatomic,assign) NSInteger page;
+- (BOOL)upscalingHidden;
 @property(nonatomic,assign) NSInteger connectionState;
 @property(nonatomic,copy) NSArray* cards;
 @property(nonatomic,copy) NSString* streamText;
@@ -131,6 +136,32 @@ enum MLTouchMetric { TouchFPS,TouchRTT,TouchBitrate,TouchDecode,TouchHost,TouchQ
     }
     return fallback;
 }
+// MetalFX state from the Upscaling row: "MetalFX 1920×1080 → 3456×1944", or a reason.
+- (NSString*)upscaleMode {
+    NSString* row=[self metric:@"Upscaling" fallback:@""];
+    if (!row.length) return @"Off";
+    if ([row containsString:@"→"]) return @"MetalFX";
+    if ([row containsString:@"not needed"]) return @"Not needed";
+    if ([row containsString:@"waiting"]) return @"Resizing";
+    if ([row containsString:@"paused"]) return @"Paused";
+    if ([row containsString:@"unavailable"]) return @"Unavailable";
+    if ([row containsString:@"failed"]) return @"Failed";
+    return row;
+}
+// "1080p → 1944p" from the sizes in the Upscaling row ("MetalFX 1920×1080 → 3456×1944 · HDR").
+- (NSString*)upscaleSize {
+    NSArray* sides=[[self metric:@"Upscaling" fallback:@""] componentsSeparatedByString:@"→"];
+    if (sides.count!=2) return @"—";
+    NSCharacterSet* space=NSCharacterSet.whitespaceCharacterSet;
+    NSArray* from=[[[sides[0] stringByTrimmingCharactersInSet:space] componentsSeparatedByString:@" "].lastObject componentsSeparatedByString:@"×"];
+    NSArray* to=[[[sides[1] stringByTrimmingCharactersInSet:space] componentsSeparatedByString:@" "].firstObject componentsSeparatedByString:@"×"];
+    if (from.count!=2 || to.count!=2) return @"—";
+    return [NSString stringWithFormat:@"%@p → %@p",from[1],to[1]];
+}
+- (BOOL)upscalingHidden {
+    NSUserDefaults* shared=[[[NSUserDefaults alloc] initWithSuiteName:@"com.moonlight-stream.NativeGlass.Overlay"] autorelease];
+    return [[shared arrayForKey:@"hiddenStats"] containsObject:@"upscaling"];
+}
 - (void)refreshCards {
     [self recordStreamHistory];
     // A missing field in a fresh snapshot is not a stale stream. In particular,
@@ -144,7 +175,7 @@ enum MLTouchMetric { TouchFPS,TouchRTT,TouchBitrate,TouchDecode,TouchHost,TouchQ
         NSString* bitrate=[self metric:@"Bitrate" fallback:missing];
         bitrate=[[bitrate componentsSeparatedByString:@","] firstObject];
         NSMutableArray* cards=[NSMutableArray arrayWithArray:@[
-            @[(self.connectionState==2 ? @"FPS" : [NSString stringWithFormat:@"FPS · %@",@[@"Idle",@"Connecting",@"Connected",@"Poor link",@"Disconnected"][MIN(4,MAX(0,self.connectionState))]]),[self metric:@"Incoming frame rate" fallback:missing]],
+            @[(self.connectionState==2 ? ([[self upscaleMode] isEqual:@"MetalFX"] ? @"FPS · FX" : @"FPS") : [NSString stringWithFormat:@"FPS · %@",@[@"Idle",@"Connecting",@"Connected",@"Poor link",@"Disconnected"][MIN(4,MAX(0,self.connectionState))]]),[self metric:@"Incoming frame rate" fallback:missing]],
             @[@"NETWORK RTT",compactNetworkLatency],
             @[@"BITRATE",bitrate]]];
         if (self.bounds.size.width>=840) {
@@ -169,10 +200,18 @@ enum MLTouchMetric { TouchFPS,TouchRTT,TouchBitrate,TouchDecode,TouchHost,TouchQ
         case 2: self.cards=@[@[@"DECODE",[self metric:@"Average decoding time" fallback:missing]],
                             @[@"FRAME QUEUE",[self metric:@"Average frame queue delay" fallback:missing]],
                             @[@"RENDER TIME",[self metric:@"Average rendering time" fallback:missing]]]; break;
-        case 3: self.cards=@[@[@"NETWORK DROPS",[self metric:@"Frames dropped by" fallback:missing]],
+        // Render: the Metal renderer's steps ("—" with another renderer).
+        case 3: self.cards=@[@[@"CONVERT",[[[self metric:@"Average convert time" fallback:@"—"] componentsSeparatedByString:@" ("] firstObject]],
+                            @[@"OUTPUT",[self metric:@"Average output time" fallback:@"—"]],
+                            @[@"PRESENT",[self metric:@"Average present time" fallback:@"—"]]]; break;
+        // FX: MetalFX upscaling.
+        case 4: self.cards=@[@[@"MODE",[self upscaleMode]],
+                            @[@"SIZE",[self upscaleSize]],
+                            @[@"UPSCALE",[[[self metric:@"Average upscaling time" fallback:@"—"] componentsSeparatedByString:@" ("] firstObject]]]; break;
+        case 5: self.cards=@[@[@"NETWORK DROPS",[self metric:@"Frames dropped by" fallback:missing]],
                             @[@"JITTER DROPS",[self metric:@"Frames dropped due" fallback:missing]],
                             @[@"RENDER FPS",[self metric:@"Rendering frame rate" fallback:missing]]]; break;
-        case 4: self.cards=@[@[@"LOCAL CPU",self.cpu<0 ? @"Sampling…" : [NSString stringWithFormat:@"%.0f%%",self.cpu]],
+        case 6: self.cards=@[@[@"LOCAL CPU",self.cpu<0 ? @"Sampling…" : [NSString stringWithFormat:@"%.0f%%",self.cpu]],
                             @[@"LOCAL RAM",self.ram<0 ? @"Unavailable" : [NSString stringWithFormat:@"%.1f / %.0f GB",self.ram/100.*NSProcessInfo.processInfo.physicalMemory/1073741824.,NSProcessInfo.processInfo.physicalMemory/1073741824.]],
                             @[@"LOCAL GPU",self.gpu<0 ? @"Unavailable" : [NSString stringWithFormat:@"%.0f%%",self.gpu]]]; break;
         default: {
@@ -236,7 +275,9 @@ enum MLTouchMetric { TouchFPS,TouchRTT,TouchBitrate,TouchDecode,TouchHost,TouchQ
     historyStreamUpdated=self.streamUpdated;
     static const char* prefixes[]={"Incoming frame rate","Average network latency","Bitrate","Average decoding time",
         "Host processing latency","Average frame queue delay","Average rendering time","Frames dropped by",
-        "Frames dropped due","Rendering frame rate"};
+        "Frames dropped due","Rendering frame rate",
+        // Metal renderer steps (app/native/nativerenderstats.cpp).
+        "Average convert time","Average upscaling time","Average output time","Average present time"};
     ++historyRevision;
     const auto& rows=streamTelemetry->rows;
     for (int metric=0;metric<TouchCPU;++metric) {
@@ -254,6 +295,7 @@ enum MLTouchMetric { TouchFPS,TouchRTT,TouchBitrate,TouchDecode,TouchHost,TouchQ
     NSDictionary* metrics=@{@"NETWORK RTT":@(TouchRTT),@"BITRATE":@(TouchBitrate),@"DECODE":@(TouchDecode),
         @"HOST LATENCY":@(TouchHost),@"FRAME QUEUE":@(TouchQueue),@"RENDER TIME":@(TouchRender),
         @"DROPS":@(TouchDrops),@"NETWORK DROPS":@(TouchDrops),@"JITTER DROPS":@(TouchJitter),@"RENDER FPS":@(TouchRenderFPS),
+        @"CONVERT":@(TouchConvert),@"UPSCALE":@(TouchUpscale),@"OUTPUT":@(TouchOutput),@"PRESENT":@(TouchPresent),
         @"MAC CPU":@(TouchCPU),@"LOCAL CPU":@(TouchCPU),@"MAC RAM":@(TouchRAM),@"LOCAL RAM":@(TouchRAM),
         @"MAC GPU":@(TouchGPU),@"LOCAL GPU":@(TouchGPU),@"LOCAL NETWORK":@(TouchRX)};
     NSNumber* metric=metrics[label]; return metric ? metric.integerValue : -1;
@@ -280,6 +322,8 @@ enum MLTouchMetric { TouchFPS,TouchRTT,TouchBitrate,TouchDecode,TouchHost,TouchQ
 }
 - (NSString*)displayValueForCard:(NSUInteger)index width:(CGFloat)width {
     NSString* value=self.cards[index][1];
+    if (width<70 && [self.cards[index][0] isEqual:@"MODE"])
+        return @{@"MetalFX":@"FX",@"Paused":@"Pause",@"Not needed":@"Idle",@"Resizing":@"Wait",@"Unavailable":@"N/A",@"Failed":@"Fail"}[value] ?: value;
     if (!self.inlineMode || width>=70) return value;
     if ([value isEqual:@"Waiting for data"]) return @"Wait";
     if ([value isEqual:@"Not reported"]) return @"N/R";
@@ -322,8 +366,21 @@ enum MLTouchMetric { TouchFPS,TouchRTT,TouchBitrate,TouchDecode,TouchHost,TouchQ
         NSMutableParagraphStyle* paragraph=[[[NSMutableParagraphStyle alloc] init] autorelease]; paragraph.lineBreakMode=NSLineBreakByTruncatingTail;
         NSString* label=self.inlineMode && cell.size.width<70 && i<2 ? (i==0 ? @"FPS" : @"RTT") : self.cards[i][0];
         [label drawInRect:NSInsetRect(NSMakeRect(cell.origin.x,1,cell.size.width,10),5,0) withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:8 weight:NSFontWeightSemibold],NSForegroundColorAttributeName:touchAccent(),NSParagraphStyleAttributeName:paragraph}];
-        [[self displayValueForCard:i width:cell.size.width] drawInRect:NSInsetRect(NSMakeRect(cell.origin.x,12,cell.size.width,17),5,0) withAttributes:@{NSFontAttributeName:[NSFont monospacedDigitSystemFontOfSize:11 weight:NSFontWeightSemibold],NSForegroundColorAttributeName:NSColor.whiteColor,NSParagraphStyleAttributeName:paragraph}];
+        [[self displayValueForCard:i width:cell.size.width] drawInRect:NSInsetRect(NSMakeRect(cell.origin.x,12,cell.size.width,17),5,0) withAttributes:@{NSFontAttributeName:[NSFont monospacedDigitSystemFontOfSize:11 weight:NSFontWeightSemibold],NSForegroundColorAttributeName:[self valueColorForCard:i],NSParagraphStyleAttributeName:paragraph}];
     }
+}
+// The overlay's warning colours (Settings → Overlay → Warning Colors), for MetalFX.
+- (NSColor*)valueColorForCard:(NSUInteger)index {
+    NSString* label=self.cards[index][0];
+    if (![label isEqual:@"UPSCALE"] && ![label isEqual:@"MODE"]) return NSColor.whiteColor;
+    NSUserDefaults* shared=[[[NSUserDefaults alloc] initWithSuiteName:@"com.moonlight-stream.NativeGlass.Overlay"] autorelease];
+    if ([shared objectForKey:@"statsWarnings"] && ![shared boolForKey:@"statsWarnings"]) return NSColor.whiteColor;
+    if ([label isEqual:@"MODE"]) return [self.cards[index][1] isEqual:@"Paused"] ? NSColor.systemOrangeColor : NSColor.whiteColor;
+    if (streamTelemetry) for (const auto& row:streamTelemetry->rows) if (row.label=="Average upscaling time") {
+        const int level=NativeStreamStats::warningLevel(row);
+        return level==2 ? NSColor.systemRedColor : (level==1 ? NSColor.systemOrangeColor : NSColor.whiteColor);
+    }
+    return NSColor.whiteColor;
 }
 - (void)dealloc { self.active=NO; [_cards release]; [_streamText release]; [_devicesText release]; [super dealloc]; }
 @end
@@ -882,7 +939,11 @@ static BOOL touchWantsFullWidth(MLStreamTitlebar* owner) {
 }
 - (void)touchPage:(NSButton*)sender {
     if (!touchOwnsControls(self)) return;
-    self.touchDashboard.page=(self.touchDashboard.page+([sender.identifier isEqual:@"touch.page.previous"] ? 5 : 1))%6;
+    const NSInteger step=[sender.identifier isEqual:@"touch.page.previous"] ? kTouchStatPages-1 : 1;
+    self.touchDashboard.page=(self.touchDashboard.page+step)%kTouchStatPages;
+    // The FX page follows the overlay's Upscaling switch (Settings → Overlay).
+    if (self.touchDashboard.page==kTouchFXPage && [self.touchDashboard upscalingHidden])
+        self.touchDashboard.page=(self.touchDashboard.page+step)%kTouchStatPages;
     [self refreshTouchBar];
 }
 - (void)touchVolume:(NSSliderTouchBarItem*)sender {
@@ -956,9 +1017,9 @@ static BOOL touchWantsFullWidth(MLStreamTitlebar* owner) {
     self.touchButtons[@"touch.hardware"].title=self.hardware ? @"Hide Mac" : @"Monitor";
     self.touchButtons[@"touch.mute"].title=copy.muted ? @"Unmute" : @"Mute";
     self.touchVolumeText.stringValue=[NSString stringWithFormat:@"%.0f%%",nativePlaybackVolume()*100];
-    NSArray* pageNames=@[@"Live",@"Video",@"Time",@"Drops",@"Mac",@"I/O"];
-    self.touchPageLabel.stringValue=pageNames[MIN(5,MAX(0,self.touchDashboard.page))];
-    [self.touchPageLabel setAccessibilityLabel:[NSString stringWithFormat:@"Statistics page %ld of 6: %@",(long)self.touchDashboard.page+1,self.touchPageLabel.stringValue]];
+    NSArray* pageNames=@[@"Live",@"Video",@"Time",@"Render",@"FX",@"Drops",@"Mac",@"I/O"];
+    self.touchPageLabel.stringValue=pageNames[MIN(kTouchStatPages-1,MAX(0,self.touchDashboard.page))];
+    [self.touchPageLabel setAccessibilityLabel:[NSString stringWithFormat:@"Statistics page %ld of %ld: %@",(long)self.touchDashboard.page+1,(long)kTouchStatPages,self.touchPageLabel.stringValue]];
     if (self.touchVolume) { self.touchVolume.slider.doubleValue=nativePlaybackVolume(); self.touchVolume.slider.trackFillColor=touchAccent(); }
     for (NSString* key in self.touchButtons) {
         NSButton* button=self.touchButtons[key];

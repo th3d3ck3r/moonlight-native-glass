@@ -263,6 +263,7 @@ struct NativeSettingsView: View {
     }
 
     @ViewBuilder private var videoExtras: some View {
+        PictureSettings(store: store).disabled(store.streamActive)
         #if arch(arm64)
         Section("Apple Silicon Experiment") {
             Toggle("Asynchronous Metal Presentation", isOn: $asyncMetalPresentation)
@@ -305,7 +306,7 @@ struct NativeSettingsView: View {
 
     private static let overlaySuite = NativeCrimsonTheme.suite
     /// App-level preferences included in Export/Import (besides Crimson Glass and mouse diagnostics).
-    private static let appKeys = LibraryPreferences.keys + [LibraryPreferences.favorites, EngineStore.streamEndKey]
+    private static let appKeys = LibraryPreferences.keys + [LibraryPreferences.favorites, EngineStore.streamEndKey] + PicturePreferences.keys
     private static let recorderKeys = ["enabled", "mode", "periodicKeyframes", "seekOptimize", "codec", "resolution", "fps", "bitrate", "replay", "replaySeconds", "directory", "nameStyle", RecordingPreferences.notifySaved]
 
     private func notifyOverlay() {
@@ -714,7 +715,8 @@ private struct OverlaySettings: View {
     @State private var hiddenStats = Self.defaults.stringArray(forKey: "hiddenStats") ?? []
     /// Statistic groups; ids match NativeStreamStats::group() in app/native/nativestreamstats.h.
     private static let statGroups = [("details", "Stream Details (resolution, codec)"), ("bitrate", "Bitrate"), ("fps", "Frame Rates"),
-        ("hostLatency", "Host Latency"), ("networkLatency", "Network Latency"), ("drops", "Dropped Frames"), ("timing", "Decode, Queue and Render Times")]
+        ("hostLatency", "Host Latency"), ("networkLatency", "Network Latency"), ("drops", "Dropped Frames"), ("timing", "Decode, Queue and Render Times"),
+        ("upscaling", "Upscaling and Sharpening (MetalFX)")]
     private func shown(_ id: String) -> Binding<Bool> {
         Binding(get: { !hiddenStats.contains(id) }, set: { show in
             if show { hiddenStats.removeAll { $0 == id } } else if !hiddenStats.contains(id) { hiddenStats.append(id) }
@@ -1017,6 +1019,88 @@ private struct GameLibrarySettings: View {
             }.accessibilityIdentifier("stream-end-action")
             Text("Applies when you disconnect, not when you hide the stream window or use Switch Host. Recordings still being made seekable continue the next time MoonlightLG opens.")
                 .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Settings → Video: MetalFX upscaling, sharpening and brightness. They apply to
+/// the next stream, use the Metal renderer, and show on the stats overlay and Touch Bar.
+private struct PictureSettings: View {
+    @ObservedObject var store: EngineStore
+    @AppStorage(PicturePreferences.upscaling) private var upscaling = "off"
+    @AppStorage(PicturePreferences.sharpness) private var sharpness = 0
+    @AppStorage(PicturePreferences.sdrBrightness) private var sdrBrightness = 100
+    @AppStorage(PicturePreferences.hdrPaperWhite) private var paperWhite = 0
+    @AppStorage(PicturePreferences.hdrPeak) private var peak = 0
+
+    private var streamSize: String {
+        let width = (store.values["width"] as? NSNumber)?.intValue ?? 1920
+        let height = (store.values["height"] as? NSNumber)?.intValue ?? 1080
+        return "\(width) × \(height)"
+    }
+
+    var body: some View {
+        #if arch(arm64)
+        Section("Upscaling") {
+            Picker("Upscaling", selection: $upscaling) {
+                Text("Off").tag("off")
+                Text("MetalFX").tag("metalfx")
+            }
+            .accessibilityIdentifier("picture-upscaling")
+            if upscaling == "metalfx" {
+                LabeledContent("Quick Setup") {
+                    HStack {
+                        Button("Stream 1080p") { store.setResolution(width: 1920, height: 1080) }
+                        Button("Stream 1440p") { store.setResolution(width: 2560, height: 1440) }
+                    }
+                }
+                Text("Streams at \(streamSize) and upscales to the window's exact size with Apple's MetalFX, when the window is larger. While you resize, it uses standard scaling until you let go. If upscaling takes more than 15% of a frame's time it pauses itself for that stream. The stats overlay and the Touch Bar show the sizes and the time it takes.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        #endif
+        Section("Picture") {
+            LabeledContent("Sharpening") {
+                HStack {
+                    Slider(value: Binding(get: { Double(sharpness) }, set: { sharpness = Int($0.rounded()) }), in: 0...100, step: 5)
+                        .frame(maxWidth: 220)
+                    Text(sharpness == 0 ? "Off" : "\(sharpness)%").monospacedDigit().frame(width: 44, alignment: .trailing)
+                }
+            }
+            .accessibilityIdentifier("picture-sharpness")
+            Text("Crisper edges and text, with or without upscaling. Limited to each pixel's neighbours, so it adds no halos.")
+                .font(.callout).foregroundStyle(.secondary)
+            LabeledContent("SDR Brightness") {
+                HStack {
+                    Slider(value: Binding(get: { Double(sdrBrightness) }, set: { sdrBrightness = Int($0.rounded()) }), in: 100...300, step: 10)
+                        .frame(maxWidth: 220)
+                    Text(sdrBrightness <= 100 ? "Standard" : "\(sdrBrightness)%").monospacedDigit().frame(width: 70, alignment: .trailing)
+                }
+            }
+            .accessibilityIdentifier("picture-sdr-brightness")
+            Text("Brightens streams that are not HDR on displays that can go brighter than normal white, such as a MacBook Pro's XDR display or an HDR monitor. Other displays are unchanged.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        Section("HDR Brightness") {
+            Picker("Paper White", selection: $paperWhite) {
+                Text("Automatic (203 nits)").tag(0)
+                ForEach([100, 150, 250, 300, 400], id: \.self) { Text("\($0) nits").tag($0) }
+            }
+            .accessibilityIdentifier("picture-paper-white")
+            Picker("Peak Brightness Limit", selection: $peak) {
+                Text("From the Host").tag(0)
+                ForEach([400, 600, 800, 1000, 1600], id: \.self) { Text("\($0) nits").tag($0) }
+            }
+            .accessibilityIdentifier("picture-peak")
+            Text("Paper white sets how bright normal content in an HDR stream looks; higher is brighter. The peak limit caps the brightest highlights macOS maps to your display. Both only change the HDR information given to macOS, so they cost nothing.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        Section {
+            Text("Applies to the next stream. These use the Metal renderer; with Video Renderer set to Automatic, MoonlightLG picks Metal while any of them is on. Off by default.")
+                .font(.callout).foregroundStyle(.secondary)
+            Button("Restore Picture Defaults") {
+                for key in PicturePreferences.keys { UserDefaults.standard.removeObject(forKey: key) }
+            }
         }
     }
 }

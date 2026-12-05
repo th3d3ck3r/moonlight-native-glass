@@ -17,7 +17,8 @@ final class EngineChannel {
     private var closed = false
     var stopRequested: Bool { closed }
 
-    init(executable: URL, arguments: [String], mouseDiagnostics: Int = 0, asyncMetalPresentation: Bool = false) {
+    init(executable: URL, arguments: [String], mouseDiagnostics: Int = 0, asyncMetalPresentation: Bool = false,
+         pictureEnvironment: [String: String] = [:]) {
         // A helper can close stdin before exiting. Let FileHandle surface EPIPE
         // as a send error instead of allowing SIGPIPE to terminate the frontend.
         signal(SIGPIPE, SIG_IGN)
@@ -34,6 +35,7 @@ final class EngineChannel {
             }
             if nativeStream {
                 environment["MOONLIGHTLG_ASYNC_METAL_PRESENTATION"] = asyncMetalPresentation ? "1" : "0"
+                environment.merge(pictureEnvironment) { _, new in new }
             }
             process.environment = environment
         }
@@ -472,7 +474,8 @@ struct PairingRequest: Identifiable {
         windowModeChosenThisStream = false
         let helper = EngineChannel(executable: executable, arguments: arguments,
                                    mouseDiagnostics: defaults.integer(forKey: Self.mouseDiagnosticsKey),
-                                   asyncMetalPresentation: defaults.bool(forKey: Self.asyncMetalPresentationKey))
+                                   asyncMetalPresentation: defaults.bool(forKey: Self.asyncMetalPresentationKey),
+                                   pictureEnvironment: PicturePreferences.environment(defaults))
         helper.onEvent = { [weak self, weak helper] event in
             guard let self, !self.shuttingDown, self.stream === helper, helper?.stopRequested == false else { return }
             switch event["event"] as? String {
@@ -834,3 +837,30 @@ struct PairingRequest: Identifiable {
     }
 }
 
+
+/// Settings → Video → Upscaling and Picture. The Metal renderer reads them per
+/// stream from MOONLIGHTLG_* environment variables (vt_metal.mm); all are off by default.
+enum PicturePreferences {
+    static let upscaling = "pictureUpscaling"          // "off" or "metalfx"
+    static let sharpness = "pictureSharpness"          // 0–100 %
+    static let sdrBrightness = "pictureSdrBrightness"  // 100–300 %, 100 = standard
+    static let hdrPaperWhite = "pictureHdrPaperWhite"  // nits, 0 = automatic (203)
+    static let hdrPeak = "pictureHdrPeak"              // nits, 0 = the host's
+    static let keys = [upscaling, sharpness, sdrBrightness, hdrPaperWhite, hdrPeak]
+
+    static func environment(_ defaults: UserDefaults) -> [String: String] {
+        var environment: [String: String] = [:]
+        if defaults.string(forKey: upscaling) == "metalfx" { environment["MOONLIGHTLG_UPSCALING"] = "metalfx" }
+        let sharp = min(100, max(0, defaults.integer(forKey: sharpness)))
+        if sharp > 0 { environment["MOONLIGHTLG_SHARPNESS"] = String(sharp) }
+        let sdr = defaults.integer(forKey: sdrBrightness)
+        if sdr > 100 { environment["MOONLIGHTLG_SDR_BRIGHTNESS"] = String(min(sdr, 300)) }
+        let paper = defaults.integer(forKey: hdrPaperWhite)
+        if paper > 0 { environment["MOONLIGHTLG_HDR_PAPER_WHITE"] = String(paper) }
+        let peak = defaults.integer(forKey: hdrPeak)
+        if peak > 0 { environment["MOONLIGHTLG_HDR_PEAK"] = String(peak) }
+        // These live in the Metal renderer, so Automatic picks it while any is on.
+        if !environment.isEmpty { environment["MOONLIGHTLG_METAL_EFFECTS"] = "1" }
+        return environment
+    }
+}
