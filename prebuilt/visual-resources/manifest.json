@@ -1,9 +1,9 @@
 {
- "about": "Compiled Metal shaders and asset catalog from the MoonlightLG 1.3.10.3 release build. Used only when this Mac has no Metal compiler or asset compiler (Command Line Tools without Xcode). Valid only while these source files are unchanged.",
- "built_from": "moonlightlg-v1.3.10.3 (81ff5546ded40b641ed3a581e4a5cd3a6fe69bcd)",
+ "about": "Compiled Metal shaders and asset catalog from a full-Xcode build of MoonlightLG. Used only when this Mac has no Metal compiler or asset compiler (Command Line Tools without Xcode). Valid only while these source files are unchanged.",
+ "built_from": "5df1529a18cc3c7be66cdf21c638dba3f630d4a0",
  "outputs": {
   "Assets.car": "06aea50443beedf5f32692688424270d33f69eeac87300fd4b67ac80702447b2",
-  "default.metallib": "17d472cfba0fafa3f5e63a8d948f31cba6e182f9977f846049ccd0ca3da70073"
+  "default.metallib": "31e01e87daa8be70b5e149b9161d3a8ec20dfbed467fffebf8eee22931c95dbd"
  },
  "sources": {
   "macos-native/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json": "996fc3cc4168abe099274bec0b73a62724cb43d82115f6b795c4c5c4e9eabf52",
@@ -45,7 +45,7 @@
   "macos-native/Resources/Assets.xcassets/TouchBarStripIdle.imageset/Contents.json": "128d80a2a0077edf6309b42b803ecece5aa7ebfcab262f4047ca376e55493dc5",
   "macos-native/Resources/Assets.xcassets/TouchBarStripIdle.imageset/TouchBarStripIdle.png": "5044b609adb080258247f0e4ca50c9c843b1f95c2b8f5ee1aeaea5c183d0b20d",
   "macos-native/Resources/Assets.xcassets/TouchBarStripIdle.imageset/TouchBarStripIdle@2x.png": "dce271a0a66bf6b335eefef2dfa21bec46dfb634ed58a8ce01ccc0917babef83",
-  "macos-native/Sources/SmokeAccretion.metal": "3413aa5b75b5e72d7a1bd847eb471b434c6bb0d54ed2b44e37614e8a29999cc3",
+  "macos-native/Sources/SmokeAccretion.metal": "0b67d81a4f51f4c70d5a29e7f0ba849428b3592b4ae007f457ce10c4a565cf7c",
   "macos-native/Sources/TouchBarMoonPulse.metal": "9c2bf4ee9c2d658047c6801e53ad3e7688a90a70dca7fbd6f22e4ef403a7d33d"
  }
 }
