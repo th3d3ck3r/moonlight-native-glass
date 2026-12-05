@@ -170,7 +170,9 @@ import XCTest
         app.launch()
         let window = app.windows["native-library"]
         XCTAssertTrue(window.descendants(matching: .any)["native-boot-animation"].firstMatch.waitForExistence(timeout: 10))
-        window.buttons[XCUIIdentifierCloseWindow].click()
+        // The title-bar buttons stay hidden while the boot animation plays;
+        // close through the keyboard equivalent (performClose:) instead.
+        app.typeKey("w", modifierFlags: .command)
         let item = app.descendants(matching: .any)["native-status-item"]
         XCTAssertTrue(item.waitForExistence(timeout: 5))
         item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
@@ -201,7 +203,11 @@ import XCTest
         // target the arrow, 26 points from that frame's leading edge.
         customization.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
             .withOffset(CGVector(dx: 26, dy: 8)).click()
-        XCTAssertTrue(window.descendants(matching: .any)["Add Button"].firstMatch.waitForExistence(timeout: 5), "Control bar customization must expand")
+        // Form rows are created lazily: when the group sits near the bottom
+        // edge, its last row (Add Button) only exists once scrolled into view.
+        let add = window.descendants(matching: .any)["Add Button"].firstMatch
+        for _ in 0..<4 where !add.waitForExistence(timeout: 2) { window.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(add.waitForExistence(timeout: 3), "Control bar customization must expand")
         let shot = XCTAttachment(screenshot: window.screenshot()); shot.name = "settings-overlay"; shot.lifetime = .keepAlways; add(shot)
         app.terminate()
     }

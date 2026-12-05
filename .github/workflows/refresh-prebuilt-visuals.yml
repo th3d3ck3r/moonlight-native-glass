@@ -1,0 +1,42 @@
+name: Refresh prebuilt visuals
+# Builds without the full Xcode (Command Line Tools only) cannot compile Metal
+# shaders or asset catalogs, so they package prebuilt/visual-resources. When
+# the shaders or the catalog change on main, recompile them with the full Xcode
+# and commit the refreshed copy so those builds keep working.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'macos-native/Sources/SmokeAccretion.metal'
+      - 'macos-native/Sources/TouchBarMoonPulse.metal'
+      - 'macos-native/Resources/Assets.xcassets/**'
+      - 'scripts/build-visual-resources.py'
+      - 'scripts/refresh-prebuilt-visuals.py'
+      - '.github/workflows/refresh-prebuilt-visuals.yml'
+permissions:
+  contents: write
+concurrency:
+  group: refresh-prebuilt-visuals
+  cancel-in-progress: true
+jobs:
+  refresh:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compile visuals with the full Xcode
+        run: python3 scripts/build-visual-resources.py build/visual-check
+      - name: Write prebuilt/visual-resources
+        run: python3 scripts/refresh-prebuilt-visuals.py
+      - name: Commit when the compiled visuals changed
+        run: |
+          if git diff --quiet -- prebuilt/visual-resources; then
+            echo "Prebuilt visuals already match the current sources."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add prebuilt/visual-resources
+          git commit -m "Refresh prebuilt visuals for Command Line Tools builds"
+          git pull --rebase origin main
+          git push origin HEAD:main
