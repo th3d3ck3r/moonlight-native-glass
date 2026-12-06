@@ -1,5 +1,11 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.10U — Asynchronous presentation in a window
+
+- ⏱️ **Asynchronous Metal Presentation** only worked with the display link, so in a window with Fast V-Sync (which draws without it) every frame still waited for the GPU. Fast mode now honours the setting too: the frame is kept until the next one arrives instead of waiting.
+- 🧩 Engine change in `vt_metal.mm`, recorded in the streaming-boundary check.
+- Internal build 106.
+
 ## 🌙 1.5.0.9U — Fast V-Sync catches up
 
 - ⏱️ With Fast V-Sync in a window, the time until on screen sometimes jumped from about 31 ms to 47 ms and stayed there: two stream frames arrived within one display refresh, and from then on every frame waited one refresh longer. When a finished frame has been waiting the whole time for about half a second (30 frames), MoonlightLG now skips one frame, which brings it back to about 31 ms. A skipped frame is logged.

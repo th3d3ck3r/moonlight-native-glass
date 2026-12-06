@@ -1080,6 +1080,20 @@ public:
                 [drawable addPresentedHandler:^(id<MTLDrawable>) { waiting->fetch_sub(1); }];
             }
 
+            // Asynchronous Metal Presentation (Settings > Advanced) in Fast mode:
+            // don't wait for the GPU here. The frame is kept until the next one
+            // arrives, by which time its GPU work is long done.
+            if (fastSync && m_AsyncWanted && m_HwAccel && frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
+                std::lock_guard<std::mutex> lock(m_PresentationMutex);
+                drainAsyncPresentation();
+                AVFrame* kept = av_frame_clone(frame);
+                if (kept) {
+                    renderFrameIntoDrawable(kept, drawable, true);
+                    if (m_InFlightFrame != kept) av_frame_free(&kept);
+                    return;
+                }
+            }
+
             renderFrameIntoDrawable(frame, drawable);
         }
     }}
@@ -1219,6 +1233,7 @@ public:
             // Allow tearing if V-Sync is off (also requires direct display path)
             m_MetalLayer.displaySyncEnabled = params->enableVsync;
             m_UserVsync = params->enableVsync;
+            m_AsyncWanted = qgetenv("MOONLIGHTLG_ASYNC_METAL_PRESENTATION") == "1";
             const QByteArray windowed = qgetenv("MOONLIGHTLG_WINDOWED_SYNC");
             m_WindowedSync = windowed == "standard" ? WindowedSync::Standard :
                              (windowed == "off" ? WindowedSync::Off : WindowedSync::Fast);
@@ -1557,6 +1572,7 @@ private:
     double m_EdrHeadroom = 1.0;       // the display's potential EDR headroom
     double m_FrameBudgetMs = 1000.0 / 60;
     bool m_UserVsync = false;         // V-Sync chosen in Settings
+    bool m_AsyncWanted = false;       // Asynchronous Metal Presentation chosen in Settings
     enum class WindowedSync { Fast, Off, Standard };
     WindowedSync m_WindowedSync = WindowedSync::Fast; // V-Sync in a window (Settings > Video)
     bool m_SkipDisplayLink = false;   // windowed: draw frames as they arrive
