@@ -234,17 +234,14 @@ float3 scene(float2 p, float t, float boot, float uP, float uC, float s, float f
     // Boot lock-in flash.
     float fe = (uP - 0.64) / 0.04;
     float flash = exp(-fe * fe) * boot;
-    // The ring paints over the smoke in deep red; the core glow stays light.
-    float flashRing = min(flash * exp(-abs(rr - R0 * 1.2) * 30.0) * 1.5, 1.0);
-    col = mix(col, float3(0.9, 0.0, 0.04), min(flashRing * 1.3, 1.0));
-    col += float3(1.0, 0.75, 0.8) * pow(flashRing, 4.0) * 0.6;   // thin hot edge so the red reads on crimson
+    // A solid deep red ring, a little wider than the old pink one so it reads on the smoke.
+    col = mix(col, float3(0.9, 0.0, 0.04), min(flash * exp(-abs(rr - R0 * 1.2) * 20.0) * 1.8, 1.0));
     col += float3(1.0, 0.85, 0.9) * flash * exp(-rr * 4.0) * 0.6;
 
     if ((1.0 - boot) != 0.0 && ring != 0.0) {
         col += progressRing(p, rr, fillIn, uC) * (1.0 - boot) * ring;
     }
-    col = mix(col, float3(0.9, 0.0, 0.04), min(shock * 1.6, 1.0));   // the wave paints over the pink smoke in deep red,
-    col += float3(1.0, 0.75, 0.8) * pow(shock, 4.0) * 0.6;            // with a thin hot edge so it reads on crimson
+    col = mix(col, float3(0.9, 0.0, 0.04), min(shock * 1.6, 1.0));   // the wave paints over the pink smoke in deep red
     return col;
 }
 

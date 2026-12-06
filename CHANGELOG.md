@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.18U — Plain red rings
+
+- 🔴 The startup lock-in ring and the connection shockwave are plain deep red, without the bright edge from 1.5.0.16U and 1.5.0.17U. The startup ring is a little wider and stronger than the old pink one, so it shows as a ring and not only as the flash.
+- Internal build 114.
+
 ## 🌙 1.5.0.17U — Startup ring that reads red
 
 - 🔴 The startup lock-in ring gets the same treatment as the connection shockwave: a deep red band with a thin bright edge, so it stands out from the crimson smoke instead of blending into it.
