@@ -11,6 +11,8 @@
 #include <Limelight.h>
 #include <mutex>
 #include <algorithm>
+#include <atomic>
+#include <memory>
 #include "streaming/session.h"
 #include "streaming/streamutils.h"
 #include "path.h"
@@ -1047,10 +1049,35 @@ public:
             av_frame_free(&oldFrame);
         }
         else {
+            // MoonlightLG Fast V-Sync: frames drawn on arrival can get one frame
+            // ahead of the display (two arriving in one refresh) and then stay a
+            // frame behind for good. When a finished frame has been waiting the
+            // whole time for about half a second, skip one frame to catch up.
+            const bool fastSync = m_SkipDisplayLink && m_MetalLayer.displaySyncEnabled;
+            if (fastSync) {
+                if (m_WaitingPresents->load() >= 2) {
+                    if (++m_BehindFrames >= 30) {
+                        m_BehindFrames = 0;
+                        SDL_Log("MoonlightLG: Fast V-Sync skipped a frame to catch up with the display");
+                        return;
+                    }
+                }
+                else {
+                    m_BehindFrames = 0;
+                }
+            }
+
             // Render to the next drawable right now when CAMetalDisplayLink is not in use
             id<CAMetalDrawable> drawable = [m_MetalLayer nextDrawable];
             if (drawable == nullptr) {
                 return;
+            }
+
+            if (fastSync) {
+                // Counts frames handed to macOS and not yet shown (shown or dropped).
+                std::shared_ptr<std::atomic<int>> waiting = m_WaitingPresents;
+                waiting->fetch_add(1);
+                [drawable addPresentedHandler:^(id<MTLDrawable>) { waiting->fetch_sub(1); }];
             }
 
             renderFrameIntoDrawable(frame, drawable);
@@ -1533,6 +1560,8 @@ private:
     enum class WindowedSync { Fast, Off, Standard };
     WindowedSync m_WindowedSync = WindowedSync::Fast; // V-Sync in a window (Settings > Video)
     bool m_SkipDisplayLink = false;   // windowed: draw frames as they arrive
+    std::shared_ptr<std::atomic<int>> m_WaitingPresents = std::make_shared<std::atomic<int>>(0);
+    int m_BehindFrames = 0;           // consecutive frames with one already waiting
     int m_SyncCheckFrames = 0;
     double m_PanelScale = 1.0;        // MetalFX output over the video area (scaled displays)
     double m_GuardShare = 0.40;       // pause above this share of a frame; 0 = never

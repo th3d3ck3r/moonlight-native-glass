@@ -1,5 +1,11 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.9U — Fast V-Sync catches up
+
+- ⏱️ With Fast V-Sync in a window, the time until on screen sometimes jumped from about 31 ms to 47 ms and stayed there: two stream frames arrived within one display refresh, and from then on every frame waited one refresh longer. When a finished frame has been waiting the whole time for about half a second (30 frames), MoonlightLG now skips one frame, which brings it back to about 31 ms. A skipped frame is logged.
+- 🧩 Engine change in `vt_metal.mm`, recorded in the streaming-boundary check.
+- Internal build 105.
+
 ## 🌙 1.5.0.8U — Shorter queue for Fast V-Sync
 
 - ⏱️ Fast V-Sync in a window measured about 45 ms until on screen on a base M1 (standard: 50–65 ms). It now keeps two drawables instead of three, so at most one finished frame waits behind the one on screen. Full screen and the other modes keep three.
