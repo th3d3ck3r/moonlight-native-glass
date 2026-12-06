@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.17U — Startup ring that reads red
+
+- 🔴 The startup lock-in ring gets the same treatment as the connection shockwave: a deep red band with a thin bright edge, so it stands out from the crimson smoke instead of blending into it.
+- Internal build 113.
+
 ## 🌙 1.5.0.16U — Shockwave with a hot edge
 
 - 🔴 Deep red alone was too close to the crimson smoke to read as a ring. The connection shockwave is now a wider deep red band with a thin bright edge at its front, so it stands out like the old pink ring did, but red.

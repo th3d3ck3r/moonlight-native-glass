@@ -225,7 +225,9 @@ float3 scene(float2 p, float t, float boot, float uP, float uC, float s, float f
     float fe = (uP - 0.64) / 0.04;
     float flash = exp(-fe * fe) * boot;
     // The ring paints over the smoke in deep red; the core glow stays light.
-    col = mix(col, float3(0.9, 0.0, 0.04), min(flash * exp(-abs(rr - R0 * 1.2) * 30.0) * 1.5, 1.0));
+    float flashRing = min(flash * exp(-abs(rr - R0 * 1.2) * 30.0) * 1.5, 1.0);
+    col = mix(col, float3(0.9, 0.0, 0.04), min(flashRing * 1.3, 1.0));
+    col += float3(1.0, 0.75, 0.8) * pow(flashRing, 4.0) * 0.6;   // thin hot edge so the red reads on crimson
     col += float3(1.0, 0.85, 0.9) * flash * exp(-rr * 4.0) * 0.6;
 
     col += progressRing(p, rr, fillIn, uC) * (1.0 - boot) * ring;
