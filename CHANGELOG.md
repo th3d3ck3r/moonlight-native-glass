@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.14U — A red shockwave you can see
+
+- 🔴 1.5.0.13U added red light to the connection shockwave, but the smoke is already crimson, so the red disappeared into it. The wave now paints over the smoke in deep red instead of adding to it, so it reads as a distinct red ring on both the dark and the bright parts. The Touch Bar's moon pulse matches.
+- Internal build 110.
+
 ## 🌙 1.5.0.13U — A red shockwave
 
 - 🔴 The ring that pulses out from the moon when a connection completes is now deep crimson red instead of pale pink, and a little brighter so it still reads on the dark smoke. The Touch Bar's moon pulse matches.
