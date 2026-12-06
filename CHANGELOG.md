@@ -1,5 +1,12 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.5U — Lower latency in a window
+
+- ⏱️ In a window, macOS already composites the stream in step with the display, so it cannot tear, and the renderer's own V-Sync wait only added delay. Vertical Sync now applies in full screen only. On a base M1 MacBook Pro the time until on screen in a window dropped from about 50–65 ms to about 7 ms with V-Sync off. It switches automatically when you enter or leave full screen.
+- ⚙️ **Settings → Video → Latency → V-Sync in a Window** brings the old behaviour back (off by default).
+- 🧩 Engine change in `vt_metal.mm`, recorded in the streaming-boundary check.
+- Internal build 101.
+
 ## 🌙 1.5.0.4U — Finding the screen's real resolution
 
 - 🖥️ 1.5.0.3U looked for the screen's real width in the widest display mode, but HiDPI modes report the pixels macOS draws (3360 for More Space), so MetalFX still upscaled to the full drawn size. It now uses the mode macOS marks as the panel's native one, or else the widest mode drawn at one pixel per point. On a 13" MacBook Pro that is 2560.

@@ -1030,6 +1030,7 @@ private struct PictureSettings: View {
     @AppStorage(PicturePreferences.upscaling) private var upscaling = "off"
     @AppStorage(PicturePreferences.upscaleGuard) private var upscaleGuard = "balanced"
     @AppStorage(PicturePreferences.upscaleTarget) private var upscaleTarget = "panel"
+    @AppStorage(PicturePreferences.windowedVsync) private var windowedVsync = false
     @AppStorage(PicturePreferences.sharpness) private var sharpness = 0
     @AppStorage(PicturePreferences.sdrBrightness) private var sdrBrightness = 100
     @AppStorage(PicturePreferences.hdrPaperWhite) private var paperWhite = 0
@@ -1042,6 +1043,12 @@ private struct PictureSettings: View {
     }
 
     var body: some View {
+        Section("Latency") {
+            Toggle("V-Sync in a Window", isOn: $windowedVsync)
+                .accessibilityIdentifier("video-windowed-vsync")
+            Text("In a window, macOS already shows the stream in step with the display, so it can't tear. With this off, Vertical Sync applies only in full screen, which saves about a frame of delay in a window. Applies with the Metal renderer.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
         #if arch(arm64)
         Section("Upscaling") {
             Picker("Upscaling", selection: $upscaling) {

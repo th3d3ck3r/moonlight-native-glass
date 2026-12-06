@@ -896,6 +896,22 @@ public:
         return false;
     }
 
+    // In a window, macOS composites the stream at the display's refresh, so the
+    // window cannot tear and our own V-Sync wait only adds about a frame. V-Sync
+    // (when chosen) applies in full screen only. Checked every 15 frames.
+    void applyWindowedSync()
+    {
+        if (!m_UserVsync || !m_WindowedNoSync || m_MetalView == nullptr) return;
+        if (m_SyncCheckFrames++ % 15 != 0) return;
+        NSWindow* window = ((__bridge NSView*)m_MetalView).window;
+        const bool fullscreen = (window && (window.styleMask & NSWindowStyleMaskFullScreen)) ||
+                                (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN);
+        if (m_MetalLayer.displaySyncEnabled == (BOOL)fullscreen) return;
+        stopDisplayLink();
+        m_MetalLayer.displaySyncEnabled = fullscreen;
+        SDL_Log("MoonlightLG: V-Sync %s (%s)", fullscreen ? "on" : "off", fullscreen ? "full screen" : "in a window");
+    }
+
     // The display's real pixels over the pixels macOS draws for it: below 1 on a
     // scaled mode such as "More Space" (2560 wide panel, 3360 drawn), else 1.
     static double panelScale(NSScreen* screen)
@@ -985,6 +1001,9 @@ public:
             SDL_PushEvent(&event);
             return;
         }
+
+        // MoonlightLG: no V-Sync wait while the stream is in a window.
+        applyWindowedSync();
 
         // Handle changes to the video size or drawable size
         if (!updateVideoRegionSizeForFrame(frame)) {
@@ -1161,6 +1180,9 @@ public:
 
             // Allow tearing if V-Sync is off (also requires direct display path)
             m_MetalLayer.displaySyncEnabled = params->enableVsync;
+            m_UserVsync = params->enableVsync;
+            m_WindowedNoSync = qgetenv("MOONLIGHTLG_WINDOWED_VSYNC") != "1";
+            m_SyncCheckFrames = 0;
 
             // MoonlightLG effects: the stream's statistics, the display's EDR
             // headroom (SDR brightness) and whether this Mac can run MetalFX.
@@ -1493,6 +1515,9 @@ private:
     int m_PeakLimit = 0;              // HDR peak brightness limit in nits (0 = host's)
     double m_EdrHeadroom = 1.0;       // the display's potential EDR headroom
     double m_FrameBudgetMs = 1000.0 / 60;
+    bool m_UserVsync = false;         // V-Sync chosen in Settings
+    bool m_WindowedNoSync = true;     // skip it while windowed (Settings > Video)
+    int m_SyncCheckFrames = 0;
     double m_PanelScale = 1.0;        // MetalFX output over the video area (scaled displays)
     double m_GuardShare = 0.40;       // pause above this share of a frame; 0 = never
     int m_OverBudgetFrames = 0;       // consecutive frames over the guard
