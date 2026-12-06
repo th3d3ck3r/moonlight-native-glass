@@ -227,7 +227,7 @@ float3 scene(float2 p, float t, float boot, float uP, float uC, float s, float f
          * (exp(-abs(rr - R0 * 1.2) * 30.0) * 1.5 + exp(-rr * 4.0) * 0.6);
 
     col += progressRing(p, rr, fillIn, uC) * (1.0 - boot) * ring;
-    col += float3(1.0, 0.8, 0.86) * shock * 0.5;
+    col += float3(1.0, 0.06, 0.12) * shock * 0.9;
     return col;
 }
 

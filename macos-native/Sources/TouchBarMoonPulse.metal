@@ -226,7 +226,7 @@ float3 scene(float2 p, float t, float boot, float uP, float uC, float s, float f
          * (exp(-abs(rr - R0 * 1.2) * 30.0) * 1.5 + exp(-rr * 4.0) * 0.6);
 
     col += progressRing(p, rr, fillIn, uC) * (1.0 - boot) * ring;
-    col += float3(1.0, 0.8, 0.86) * shock * 0.5;
+    col += float3(1.0, 0.06, 0.12) * shock * 0.9;
     return col;
 }
 
@@ -270,7 +270,7 @@ float3 scene(float2 p, float t, float boot, float uP, float uC, float s, float f
     float beat = exp(-s * 2.2) * beatOn;
     c += mlgtb::C * exp(-max(rr - R0, 0.0) * 12.0) * 0.45 * beat;    // halo flash
     c += mlgtb::A * exp(-abs(rr - R0) * 120.0) * 0.5 * beat;          // rim flash
-    c += float3(1.0, 0.8, 0.86) * shock * 0.5;                        // the beat's wave
+    c += float3(1.0, 0.06, 0.12) * shock * 0.9;                        // the beat's wave
 
     // Glowing bar along the bottom.
     //   connecting: a liquid sweep with a bright head;

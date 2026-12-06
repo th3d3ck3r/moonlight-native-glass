@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.13U — A red shockwave
+
+- 🔴 The ring that pulses out from the moon when a connection completes is now deep crimson red instead of pale pink, and a little brighter so it still reads on the dark smoke. The Touch Bar's moon pulse matches.
+- Internal build 109.
+
 ## 🌙 1.5.0.12U — Animation quality
 
 - 🎚️ **Settings → Appearance → Animation Quality** sets how many pixels the startup and connection animations draw before they are scaled to the window: Low (at most 960 × 600, lightest), Balanced (1280 × 800, as before), High (1920 × 1200) or Full (every pixel, heaviest). Text and buttons stay sharp at every setting.
