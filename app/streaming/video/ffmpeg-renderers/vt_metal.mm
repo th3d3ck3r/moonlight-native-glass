@@ -898,7 +898,8 @@ public:
 
     // How V-Sync works while the stream is in a window (Settings > Video > Latency):
     //  - Fast (default): still synced, so no tearing, but each frame is drawn as
-    //    soon as it arrives instead of waiting for the display link's callback.
+    //    soon as it arrives instead of waiting for the display link's callback,
+    //    with two drawables so fewer finished frames queue up.
     //  - Off: not synced; lowest delay, may tear.
     //  - Standard: the display link, as in full screen.
     // Full screen always uses the display link when V-Sync is on. Checked every 15 frames.
@@ -915,6 +916,9 @@ public:
         stopDisplayLink();
         m_SkipDisplayLink = skipLink;
         m_MetalLayer.displaySyncEnabled = sync;
+        // Fast: two drawables instead of three, so at most one finished frame
+        // waits for the display behind the one on screen.
+        m_MetalLayer.maximumDrawableCount = (skipLink && sync) ? 2 : 3;
         SDL_Log("MoonlightLG: %s", fullscreen ? "full screen: V-Sync with the display link" :
                 (sync ? "window: V-Sync, frames drawn on arrival" : "window: V-Sync off"));
     }

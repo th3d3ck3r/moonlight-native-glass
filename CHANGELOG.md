@@ -1,5 +1,11 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.8U — Shorter queue for Fast V-Sync
+
+- ⏱️ Fast V-Sync in a window measured about 45 ms until on screen on a base M1 (standard: 50–65 ms). It now keeps two drawables instead of three, so at most one finished frame waits behind the one on screen. Full screen and the other modes keep three.
+- 🧩 Engine change in `vt_metal.mm`, recorded in the streaming-boundary check.
+- Internal build 104.
+
 ## 🌙 1.5.0.7U — Vulkan removed on macOS
 
 - 🗑️ The Vulkan (libplacebo on MoltenVK) renderer showed no video in MoonlightLG's stream window, only sound, and crashed on disconnect. It is no longer offered: **Settings → Video → Video Renderer** lists Automatic, Metal and AVSampleBufferDisplayLayer, and Automatic always uses Metal, which carries MetalFX, sharpening, brightness and the renderer stats. A saved Vulkan choice uses Metal too.
