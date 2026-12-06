@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.16U — Shockwave with a hot edge
+
+- 🔴 Deep red alone was too close to the crimson smoke to read as a ring. The connection shockwave is now a wider deep red band with a thin bright edge at its front, so it stands out like the old pink ring did, but red.
+- Internal build 112.
+
 ## 🌙 1.5.0.15U — Red startup ring
 
 - 🔴 The ring that flashes around the moon when the startup animation locks in is now deep red too, painted over the smoke like the connection shockwave. The light glow at the centre of the flash stays.

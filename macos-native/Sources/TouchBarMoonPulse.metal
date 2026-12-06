@@ -228,7 +228,8 @@ float3 scene(float2 p, float t, float boot, float uP, float uC, float s, float f
     col += float3(1.0, 0.85, 0.9) * flash * exp(-rr * 4.0) * 0.6;
 
     col += progressRing(p, rr, fillIn, uC) * (1.0 - boot) * ring;
-    col = mix(col, float3(0.9, 0.0, 0.04), min(shock * 1.2, 1.0));   // the wave paints over the pink smoke in deep red
+    col = mix(col, float3(0.9, 0.0, 0.04), min(shock * 1.6, 1.0));   // the wave paints over the pink smoke in deep red,
+    col += float3(1.0, 0.75, 0.8) * pow(shock, 4.0) * 0.6;            // with a thin hot edge so it reads on crimson
     return col;
 }
 
@@ -272,7 +273,8 @@ float3 scene(float2 p, float t, float boot, float uP, float uC, float s, float f
     float beat = exp(-s * 2.2) * beatOn;
     c += mlgtb::C * exp(-max(rr - R0, 0.0) * 12.0) * 0.45 * beat;    // halo flash
     c += mlgtb::A * exp(-abs(rr - R0) * 120.0) * 0.5 * beat;          // rim flash
-    c = mix(c, float3(0.9, 0.0, 0.04), min(shock * 1.2, 1.0));                     // the beat's wave
+    c = mix(c, float3(0.9, 0.0, 0.04), min(shock * 1.6, 1.0));                     // the beat's wave
+    c += float3(1.0, 0.75, 0.8) * pow(shock, 4.0) * 0.6;
 
     // Glowing bar along the bottom.
     //   connecting: a liquid sweep with a bright head;
