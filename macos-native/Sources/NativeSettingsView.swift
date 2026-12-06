@@ -610,7 +610,7 @@ struct NativeSettingsView: View {
             Toggle(label(field.id), isOn: Binding(get: { store.values[field.id] as? Bool ?? false }, set: { store.set(field.id, $0) }))
         } else if !field.choices.isEmpty {
             let choices = shownChoices(field)
-            Picker(label(field.id), selection: Binding(get: {
+            Picker(label(field.id), selection: Binding<Int>(get: { () -> Int in
                 let value = (store.values[field.id] as? NSNumber)?.intValue ?? 0
                 // A saved choice that is no longer offered shows as the first one (Automatic).
                 return choices.contains { $0.value == value } ? value : (choices.first?.value ?? value)
