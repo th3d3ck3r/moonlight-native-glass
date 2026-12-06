@@ -1,5 +1,12 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.11U — Fast V-Sync in full screen
+
+- ⏱️ Fast V-Sync now applies in full screen too. With Asynchronous Metal Presentation, a window measured 20–30 ms until on screen on a base M1, lower than full screen's standard V-Sync at about 31 ms.
+- ⚙️ **Settings → Video → Latency → V-Sync Mode:** Fast (default, everywhere), Fast but off in a window (lowest delay there, may tear), or Standard (waits for the display's timer, as stock Moonlight).
+- 🧩 Engine change in `vt_metal.mm`, recorded in the streaming-boundary check.
+- Internal build 107.
+
 ## 🌙 1.5.0.10U — Asynchronous presentation in a window
 
 - ⏱️ **Asynchronous Metal Presentation** only worked with the display link, so in a window with Fast V-Sync (which draws without it) every frame still waited for the GPU. Fast mode now honours the setting too: the frame is kept until the next one arrives instead of waiting.

@@ -898,13 +898,15 @@ public:
         return false;
     }
 
-    // How V-Sync works while the stream is in a window (Settings > Video > Latency):
+    // How V-Sync works (Settings > Video > Latency > V-Sync Mode), in a window
+    // and in full screen alike:
     //  - Fast (default): still synced, so no tearing, but each frame is drawn as
     //    soon as it arrives instead of waiting for the display link's callback,
     //    with two drawables so fewer finished frames queue up.
-    //  - Off: not synced; lowest delay, may tear.
-    //  - Standard: the display link, as in full screen.
-    // Full screen always uses the display link when V-Sync is on. Checked every 15 frames.
+    //  - Off in a window: as Fast, but not synced while windowed (lowest delay
+    //    there, may tear); full screen stays Fast.
+    //  - Standard: the display link, as in stock Moonlight.
+    // Window and full screen are checked every 15 frames.
     void applyWindowedSync()
     {
         if (!m_UserVsync || m_WindowedSync == WindowedSync::Standard || m_MetalView == nullptr) return;
@@ -912,7 +914,7 @@ public:
         NSWindow* window = ((__bridge NSView*)m_MetalView).window;
         const bool fullscreen = (window && (window.styleMask & NSWindowStyleMaskFullScreen)) ||
                                 (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN);
-        const bool skipLink = !fullscreen;
+        const bool skipLink = true;
         const BOOL sync = fullscreen || m_WindowedSync == WindowedSync::Fast;
         if (m_SkipDisplayLink == skipLink && m_MetalLayer.displaySyncEnabled == sync) return;
         stopDisplayLink();
@@ -921,8 +923,8 @@ public:
         // Fast: two drawables instead of three, so at most one finished frame
         // waits for the display behind the one on screen.
         m_MetalLayer.maximumDrawableCount = (skipLink && sync) ? 2 : 3;
-        SDL_Log("MoonlightLG: %s", fullscreen ? "full screen: V-Sync with the display link" :
-                (sync ? "window: V-Sync, frames drawn on arrival" : "window: V-Sync off"));
+        SDL_Log("MoonlightLG: %s: %s", fullscreen ? "full screen" : "window",
+                sync ? "fast V-Sync, frames drawn on arrival" : "V-Sync off");
     }
 
     // The display's real pixels over the pixels macOS draws for it: below 1 on a

@@ -1054,13 +1054,13 @@ private struct PictureSettings: View {
 
     var body: some View {
         Section("Latency") {
-            Picker("V-Sync in a Window", selection: $windowedSync) {
+            Picker("V-Sync Mode", selection: $windowedSync) {
                 Text("Fast: no tearing, each frame drawn as it arrives").tag("fast")
-                Text("Off: lowest delay, may tear").tag("off")
-                Text("Standard: same as full screen").tag("standard")
+                Text("Fast, but off in a window (lowest delay there, may tear)").tag("off")
+                Text("Standard: waits for the display's timer").tag("standard")
             }
             .accessibilityIdentifier("video-windowed-sync")
-            Text("Applies while Vertical Sync is on and the stream is in a window; full screen always uses standard V-Sync. Metal renderer only.")
+            Text("Applies while Vertical Sync is on, in a window and in full screen. Works best with Asynchronous Metal Presentation. Metal renderer only.")
                 .font(.callout).foregroundStyle(.secondary)
         }
         #if arch(arm64)

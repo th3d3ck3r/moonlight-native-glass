@@ -843,7 +843,7 @@ struct PairingRequest: Identifiable {
 enum PicturePreferences {
     static let upscaling = "pictureUpscaling"          // "off" or "metalfx"
     static let upscaleTarget = "pictureUpscaleTarget"  // "panel" (the screen's real pixels) or "window"
-    static let windowedSync = "videoWindowedSync"        // "fast" (default), "off" or "standard"
+    static let windowedSync = "videoWindowedSync"        // V-Sync Mode: "fast" (default), "off" (in a window) or "standard"
     static let upscaleGuard = "pictureUpscaleGuard"    // "balanced" (40% of a frame), "strict" (15%) or "never"
     static let sharpness = "pictureSharpness"          // 0–100 %
     static let sdrBrightness = "pictureSdrBrightness"  // 100–300 %, 100 = standard
