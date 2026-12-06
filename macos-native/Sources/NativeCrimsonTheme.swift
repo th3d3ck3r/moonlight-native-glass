@@ -32,6 +32,7 @@ enum NativeCrimsonTheme {
     static let iconKey = "appIcon"                // "theme", "crimson", "moonlight"
     static let startupKey = "startupAnimation"    // "full", "short", "off"
     static let motionKey = "animationSpeed"       // "normal", "fast", "off"
+    static let animationQualityKey = "animationQuality" // "low", "balanced", "high", "full"
     static let preferences = UserDefaults(suiteName: suite) ?? .standard
     /// Accent choices for the Moonlight theme (Crimson Glass always uses crimson).
     /// Keep the RGB values in step with nativeThemeCustomAccent() in nativetheme.h.

@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.12U — Animation quality
+
+- 🎚️ **Settings → Appearance → Animation Quality** sets how many pixels the startup and connection animations draw before they are scaled to the window: Low (at most 960 × 600, lightest), Balanced (1280 × 800, as before), High (1920 × 1200) or Full (every pixel, heaviest). Text and buttons stay sharp at every setting.
+- Internal build 108.
+
 ## 🌙 1.5.0.11U — Fast V-Sync in full screen
 
 - ⏱️ Fast V-Sync now applies in full screen too. With Asynchronous Metal Presentation, a window measured 20–30 ms until on screen on a base M1, lower than full screen's standard V-Sync at about 31 ms.

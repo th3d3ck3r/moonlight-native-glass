@@ -54,6 +54,7 @@ struct NativeSettingsView: View {
     @AppStorage(NativeCrimsonTheme.iconKey, store: NativeCrimsonTheme.preferences) private var appIcon = "theme"
     @AppStorage(NativeCrimsonTheme.startupKey, store: NativeCrimsonTheme.preferences) private var startupAnimation = "full"
     @AppStorage(NativeCrimsonTheme.motionKey, store: NativeCrimsonTheme.preferences) private var animationSpeed = "normal"
+    @AppStorage(NativeCrimsonTheme.animationQualityKey, store: NativeCrimsonTheme.preferences) private var animationQuality = "balanced"
     @AppStorage(NativeTouchBarPresentation.key) private var touchBarFullWidth = false
     @AppStorage(NativeTouchBarPresentation.failedKey) private var touchBarFullWidthUnavailable = false
     @AppStorage("touchBarLiveStats", store: UserDefaults(suiteName: NativeCrimsonTheme.suite)) private var touchBarLiveStats = true
@@ -243,7 +244,10 @@ struct NativeSettingsView: View {
             Picker("Animation Speed", selection: $animationSpeed) {
                 Text("Normal").tag("normal"); Text("Fast").tag("fast"); Text("Off").tag("off")
             }.accessibilityIdentifier("animation-speed")
-            Text("The icon changes in the Dock while MoonlightLG runs. Short plays the startup animation at double speed; Escape always skips it. Animation Speed sets the crossfades between the library, streams and the recordings player. With Reduce Motion on in System Settings, they are always off.")
+            Picker("Animation Quality", selection: $animationQuality) {
+                Text("Low (lightest)").tag("low"); Text("Balanced").tag("balanced"); Text("High").tag("high"); Text("Full (heaviest)").tag("full")
+            }.accessibilityIdentifier("animation-quality")
+            Text("The icon changes in the Dock while MoonlightLG runs. Short plays the startup animation at double speed; Escape always skips it. Animation Speed sets the crossfades between the library, streams and the recordings player. With Reduce Motion on in System Settings, they are always off. Animation Quality sets how many pixels the startup and connection animations draw before they are scaled to the window: Low draws at most 960 × 600, Balanced 1280 × 800, High 1920 × 1200 and Full every pixel. Text and buttons stay sharp at every setting.")
                 .font(.callout).foregroundStyle(.secondary)
         }
         Section("Touch Bar") {
@@ -319,7 +323,7 @@ struct NativeSettingsView: View {
         case .appearance:
             crimson = true; touchBarLiveStats = true
             themeAccent = "system"; themeAppearance = "system"; appIcon = "theme"
-            startupAnimation = "full"; animationSpeed = "normal"
+            startupAnimation = "full"; animationSpeed = "normal"; animationQuality = "balanced"
             if touchBarFullWidth { changeTouchBarWidth(false) }
         case .shortcuts:
             UserDefaults(suiteName: Self.overlaySuite)?.removeObject(forKey: "shortcuts"); notifyOverlay()
