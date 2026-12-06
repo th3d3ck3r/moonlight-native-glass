@@ -88,7 +88,7 @@ inline int warningLevel(const Row& row) {
         if (open==std::string::npos) return 0;
         char* tail=nullptr; const double share=std::strtod(row.value.c_str()+open+1,&tail);
         if (tail==row.value.c_str()+open+1 || !std::isfinite(share)) return 0;
-        return share>=15 ? 2 : (share>=10 ? 1 : 0);
+        return share>=40 ? 2 : (share>=25 ? 1 : 0);
     }
     else return 0;
     return row.number>=problem ? 2 : (row.number>=caution ? 1 : 0);

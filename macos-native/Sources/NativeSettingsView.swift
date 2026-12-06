@@ -1028,6 +1028,7 @@ private struct GameLibrarySettings: View {
 private struct PictureSettings: View {
     @ObservedObject var store: EngineStore
     @AppStorage(PicturePreferences.upscaling) private var upscaling = "off"
+    @AppStorage(PicturePreferences.upscaleGuard) private var upscaleGuard = "balanced"
     @AppStorage(PicturePreferences.sharpness) private var sharpness = 0
     @AppStorage(PicturePreferences.sdrBrightness) private var sdrBrightness = 100
     @AppStorage(PicturePreferences.hdrPaperWhite) private var paperWhite = 0
@@ -1054,7 +1055,13 @@ private struct PictureSettings: View {
                         Button("Stream 1440p") { store.setResolution(width: 2560, height: 1440) }
                     }
                 }
-                Text("Streams at \(streamSize) and upscales to the window's exact size with Apple's MetalFX, when the window is larger. While you resize, it uses standard scaling until you let go. If upscaling takes more than 15% of a frame's time it pauses itself for that stream. The stats overlay and the Touch Bar show the sizes and the time it takes.")
+                Picker("If MetalFX Is Slow", selection: $upscaleGuard) {
+                    Text("Pause above 40% of a frame").tag("balanced")
+                    Text("Pause above 15% of a frame (lowest latency)").tag("strict")
+                    Text("Never pause").tag("never")
+                }
+                .accessibilityIdentifier("picture-upscale-guard")
+                Text("Streams at \(streamSize) and upscales to the window's exact size with Apple's MetalFX, when the window is larger. While you resize, it uses standard scaling until you let go. If upscaling stays slower than you chose here for about two seconds, it pauses for that stream. The stats overlay and the Touch Bar show the sizes and the time it takes.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

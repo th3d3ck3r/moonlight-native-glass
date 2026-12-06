@@ -1,5 +1,13 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.1U — MetalFX pausing too early
+
+- 🛡️ MetalFX paused itself as "too slow" almost straight away. The latency guard paused at 15% of a frame (1.25 ms at 120 fps), and judged the first second, while the GPU was still raising its clocks. It now skips the first 180 frames and pauses only if upscaling stays over the limit for about two seconds.
+- ⚙️ **Settings → Video → If MetalFX Is Slow:** pause above 40% of a frame (the new default), above 15% (lowest latency, the old behaviour) or never.
+- 📊 The paused line now shows the time that caused it, for example `MetalFX paused (2.40 ms, 29% of frame; standard scaling)`. Upscale time turns amber from 25% of a frame and red from 40%.
+- 🧩 Engine change in `vt_metal.mm` (guard), recorded in the streaming-boundary check.
+- Internal build 97.
+
 ## 🌙 1.5.0.0U — Rendering: MetalFX, sharpening, brightness and timing
 
 Everything here is off by default and set in **Settings → Video**. It applies to the next stream and uses the Metal renderer (Automatic picks Metal while any of it is on).

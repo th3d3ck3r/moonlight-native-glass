@@ -14,6 +14,7 @@ double budgetMs = 1000.0 / 60;
 double stageMs[NativeRenderStageCount] = {-1, -1, -1};
 int stageFrames[NativeRenderStageCount] = {0, 0, 0};
 double presentMs = -1;
+double pausedMs = -1;  // the upscaling time that made the guard pause it
 constexpr double smoothing = 0.1;
 
 void smooth(double& average, double sample) { average = average < 0 ? sample : average + (sample - average) * smoothing; }
@@ -37,11 +38,12 @@ void nativeRenderStatsBegin(double frameBudgetMs, int sharpnessPercent) {
     sharpness = sharpnessPercent < 0 ? 0 : (sharpnessPercent > 100 ? 100 : sharpnessPercent);
     budgetMs = frameBudgetMs > 0 ? frameBudgetMs : 1000.0 / 60;
     for (int i = 0; i < NativeRenderStageCount; i++) { stageMs[i] = -1; stageFrames[i] = 0; }
-    presentMs = -1;
+    presentMs = -1; pausedMs = -1;
 }
 
 void nativeRenderStatsSetUpscale(NativeUpscaleState state, int inWidth, int inHeight, int outWidth, int outHeight, bool hdr) {
     std::lock_guard<std::mutex> guard(lock);
+    if (state == NativeUpscalePaused) pausedMs = stageMs[NativeRenderUpscale];
     if (state != NativeUpscaleActive) { stageMs[NativeRenderUpscale] = -1; stageFrames[NativeRenderUpscale] = 0; }
     upscale = state; inW = inWidth; inH = inHeight; outW = outWidth; outH = outHeight; hdrStream = hdr;
 }
@@ -80,7 +82,12 @@ int nativeRenderStatsFormat(char* output, int length) {
     case NativeUpscaleResizing:
         append(output, length, offset, "Upscaling: MetalFX waiting for the resize (standard scaling)\n"); break;
     case NativeUpscalePaused:
-        append(output, length, offset, "Upscaling: MetalFX paused (too slow, standard scaling)\n"); break;
+        if (pausedMs >= 0)
+            append(output, length, offset, "Upscaling: MetalFX paused (%.2f ms, %.0f%% of frame; standard scaling)\n",
+                   pausedMs, pausedMs / budgetMs * 100);
+        else
+            append(output, length, offset, "Upscaling: MetalFX paused (too slow, standard scaling)\n");
+        break;
     case NativeUpscaleUnavailable:
         append(output, length, offset, "Upscaling: MetalFX unavailable on this Mac\n"); break;
     case NativeUpscaleFailed:

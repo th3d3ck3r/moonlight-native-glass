@@ -890,19 +890,28 @@ public:
         return false;
     }
 
-    // Latency guard: pause MetalFX for this stream if it takes more than 15% of a frame.
+    // Latency guard: pause MetalFX for this stream when it stays above the chosen
+    // share of a frame (Settings > Video > If MetalFX Is Slow). The first frames
+    // are skipped while the GPU warms up and raises its clocks, and one slow
+    // moment is not enough: it must stay slow for about two seconds.
     void checkUpscaleBudget()
     {
-        if (m_Scaler == nil || m_UpscaleBlocked) return;
+        if (m_Scaler == nil || m_UpscaleBlocked || m_GuardShare <= 0) return;
         int frames = 0;
         const double average = nativeRenderStatsUpscaleAverage(&frames);
-        if (frames >= 60 && average > m_FrameBudgetMs * 0.15) {
-            SDL_Log("MoonlightLG: MetalFX paused, %.2f ms per frame is over 15%% of %.2f ms", average, m_FrameBudgetMs);
-            m_UpscaleBlocked = true;
-            releaseUpscaler();
-            setUpscaleState(NativeUpscalePaused);
+        if (frames < kGuardWarmupFrames || average <= m_FrameBudgetMs * m_GuardShare) {
+            m_OverBudgetFrames = 0;
+            return;
         }
+        if (++m_OverBudgetFrames < kGuardSustainedFrames) return;
+        SDL_Log("MoonlightLG: MetalFX paused, %.2f ms per frame is over %.0f%% of %.2f ms",
+                average, m_GuardShare * 100, m_FrameBudgetMs);
+        m_UpscaleBlocked = true;
+        releaseUpscaler();
+        setUpscaleState(NativeUpscalePaused);
     }
+    static constexpr int kGuardWarmupFrames = 180;
+    static constexpr int kGuardSustainedFrames = 120;
 
     void setUpscaleState(NativeUpscaleState state, int inWidth = 0, int inHeight = 0, int outWidth = 0, int outHeight = 0)
     {
@@ -1028,6 +1037,9 @@ public:
         m_PaperWhite = qBound(0, qEnvironmentVariableIntValue("MOONLIGHTLG_HDR_PAPER_WHITE"), 1000);
         m_PeakLimit = qBound(0, qEnvironmentVariableIntValue("MOONLIGHTLG_HDR_PEAK"), 10000);
         m_FrameBudgetMs = params->frameRate > 0 ? 1000.0 / params->frameRate : 1000.0 / 60;
+        const QByteArray guard = qgetenv("MOONLIGHTLG_UPSCALE_GUARD");
+        m_GuardShare = guard == "never" ? 0.0 : (guard == "strict" ? 0.15 : 0.40);
+        m_OverBudgetFrames = 0;
 
         id<MTLDevice> device = getMetalDevice();
         if (!device) {
@@ -1443,6 +1455,8 @@ private:
     int m_PeakLimit = 0;              // HDR peak brightness limit in nits (0 = host's)
     double m_EdrHeadroom = 1.0;       // the display's potential EDR headroom
     double m_FrameBudgetMs = 1000.0 / 60;
+    double m_GuardShare = 0.40;       // pause above this share of a frame; 0 = never
+    int m_OverBudgetFrames = 0;       // consecutive frames over the guard
     bool m_EffectsPath = false;       // convert → (upscale) → output, instead of one pass
     bool m_SdrBoost = false;
     bool m_HdrStream = false;
