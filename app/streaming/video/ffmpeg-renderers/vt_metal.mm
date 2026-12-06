@@ -905,14 +905,21 @@ public:
         const CGDirectDisplayID display = number ? number.unsignedIntValue : CGMainDisplayID();
         NSDictionary* options = @{(__bridge id)kCGDisplayShowDuplicateLowResolutionModes: @YES};
         CFArrayRef modes = CGDisplayCopyAllDisplayModes(display, (__bridge CFDictionaryRef)options);
-        size_t nativeWidth = 0;
+        // HiDPI modes report their drawn pixels (3360 for More Space), so the
+        // panel is the mode macOS flags as native; failing that, the widest
+        // mode drawn at one pixel per point.
+        constexpr uint32_t kNativeModeFlag = 0x02000000; // kDisplayModeNativeFlag
+        size_t nativeWidth = 0, widestOneToOne = 0;
         if (modes) {
             for (CFIndex i = 0; i < CFArrayGetCount(modes); i++) {
                 auto mode = (CGDisplayModeRef)CFArrayGetValueAtIndex(modes, i);
-                nativeWidth = std::max(nativeWidth, CGDisplayModeGetPixelWidth(mode));
+                const size_t pixels = CGDisplayModeGetPixelWidth(mode);
+                if (CGDisplayModeGetIOFlags(mode) & kNativeModeFlag) nativeWidth = std::max(nativeWidth, pixels);
+                if (pixels == CGDisplayModeGetWidth(mode)) widestOneToOne = std::max(widestOneToOne, pixels);
             }
             CFRelease(modes);
         }
+        if (nativeWidth == 0) nativeWidth = widestOneToOne;
         const double drawnWidth = screen.frame.size.width * screen.backingScaleFactor;
         if (nativeWidth == 0 || drawnWidth <= 0) return 1.0;
         const double scale = std::min(1.0, (double)nativeWidth / drawnWidth);

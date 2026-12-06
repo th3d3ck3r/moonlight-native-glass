@@ -1,5 +1,11 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.4U — Finding the screen's real resolution
+
+- 🖥️ 1.5.0.3U looked for the screen's real width in the widest display mode, but HiDPI modes report the pixels macOS draws (3360 for More Space), so MetalFX still upscaled to the full drawn size. It now uses the mode macOS marks as the panel's native one, or else the widest mode drawn at one pixel per point. On a 13" MacBook Pro that is 2560.
+- 🧩 Engine change in `vt_metal.mm`, recorded in the streaming-boundary check.
+- Internal build 100.
+
 ## 🌙 1.5.0.3U — MetalFX stops at the screen's real pixels
 
 - 🖥️ On a scaled display, macOS draws more pixels than the screen has and shrinks them. On a 13" MacBook Pro set to More Space it draws 3360 × 2100 for a 2560 × 1600 panel. MetalFX upscaled to the drawn size, so about 70% of its work was thrown away. It now upscales only to the panel's real pixels, and the output step fills the window. That is less work on every scaled mode, including the default.
