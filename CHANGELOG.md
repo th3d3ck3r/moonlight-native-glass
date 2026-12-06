@@ -1,5 +1,11 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.2U — Faster MetalFX for SDR streams
+
+- ⚡ For streams that aren't HDR, the pictures passed between the convert, MetalFX and output steps are now 8-bit, like the window, instead of 16-bit float. MetalFX reads and writes half the memory, which matters most on base M1 and M2 GPUs. HDR streams keep 16-bit. SDR brightness is still applied in the output step, so it is unchanged.
+- 🧩 Engine change in `vt_metal.mm`, recorded in the streaming-boundary check.
+- Internal build 98.
+
 ## 🌙 1.5.0.1U — MetalFX pausing too early
 
 - 🛡️ MetalFX paused itself as "too slow" almost straight away. The latency guard paused at 15% of a frame (1.25 ms at 120 fps), and judged the first second, while the GPU was still raising its clocks. It now skips the first 180 frames and pauses only if upscaling stays over the limit for about two seconds.

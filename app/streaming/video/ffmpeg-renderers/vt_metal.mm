@@ -282,6 +282,9 @@ public:
         const bool sdrStream = colorspace != COLORSPACE_REC_2020;
         m_SdrBoost = sdrStream && m_SdrGain > 1.01f && m_EdrHeadroom > 1.01;
         m_HdrStream = colorspace == COLORSPACE_REC_2020 && frame->color_trc == AVCOL_TRC_SMPTE2084;
+        // SDR pictures between the steps are 8-bit, like the window: half the memory
+        // MetalFX reads and writes. SDR brightness is applied after, in the output step.
+        m_EffectFormat = sdrStream ? MTLPixelFormatBGRA8Unorm : MTLPixelFormatRGBA16Float;
         if (m_SdrBoost) {
             m_MetalLayer.wantsExtendedDynamicRangeContent = YES;
         }
@@ -405,7 +408,7 @@ public:
             pipelineDesc = [[MTLRenderPipelineDescriptor new] autorelease];
             pipelineDesc.vertexFunction = [[m_ShaderLibrary newFunctionWithName:@"vs_draw"] autorelease];
             pipelineDesc.fragmentFunction = [[m_ShaderLibrary newFunctionWithName:planes == 2 ? @"ps_draw_biplanar" : @"ps_draw_triplanar"] autorelease];
-            pipelineDesc.colorAttachments[0].pixelFormat = kEffectPixelFormat;
+            pipelineDesc.colorAttachments[0].pixelFormat = m_EffectFormat;
             m_ConvertPipelineState = [m_MetalLayer.device newRenderPipelineStateWithDescriptor:pipelineDesc error:nullptr];
 
             pipelineDesc = [[MTLRenderPipelineDescriptor new] autorelease];
@@ -708,9 +711,6 @@ public:
 
     // ---------------------------------------------------------------- MoonlightLG effects
 
-    // Converted and upscaled pictures: 16-bit float keeps HDR (PQ) and SDR detail.
-    static constexpr MTLPixelFormat kEffectPixelFormat = MTLPixelFormatRGBA16Float;
-
     void renderEffectsIntoDrawable(AVFrame* frame, id<CAMetalDrawable> drawable,
                                    std::array<CVMetalTextureRef, MAX_VIDEO_PLANES>& cvMetalTextures, size_t planes,
                                    bool asyncPresentation, bool measureGpuWait)
@@ -804,11 +804,12 @@ public:
 
     bool ensureConvertTexture(AVFrame* frame)
     {
-        if (m_ConvertTexture && (int)m_ConvertTexture.width == frame->width && (int)m_ConvertTexture.height == frame->height) {
+        if (m_ConvertTexture && (int)m_ConvertTexture.width == frame->width && (int)m_ConvertTexture.height == frame->height &&
+                m_ConvertTexture.pixelFormat == m_EffectFormat) {
             return true;
         }
         [m_ConvertTexture release];
-        auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:kEffectPixelFormat
+        auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:m_EffectFormat
                                                                        width:frame->width
                                                                       height:frame->height
                                                                    mipmapped:NO];
@@ -855,8 +856,8 @@ public:
             desc.inputHeight = inHeight;
             desc.outputWidth = outWidth;
             desc.outputHeight = outHeight;
-            desc.colorTextureFormat = kEffectPixelFormat;
-            desc.outputTextureFormat = kEffectPixelFormat;
+            desc.colorTextureFormat = m_EffectFormat;
+            desc.outputTextureFormat = m_EffectFormat;
             // The converted picture is gamma (SDR) or PQ (HDR) encoded.
             desc.colorProcessingMode = MTLFXSpatialScalerColorProcessingModePerceptual;
             id<MTLFXSpatialScaler> scaler = [desc newSpatialScalerWithDevice:m_MetalLayer.device];
@@ -866,14 +867,14 @@ public:
             }
             if (scaler.colorTextureUsage & ~(MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead)) {
                 // The converted picture must also allow what MetalFX needs to read it.
-                auto convertDesc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:kEffectPixelFormat
+                auto convertDesc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:m_EffectFormat
                                                                                       width:inWidth height:inHeight mipmapped:NO];
                 convertDesc.storageMode = MTLStorageModePrivate;
                 convertDesc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead | scaler.colorTextureUsage;
                 [m_ConvertTexture release];
                 m_ConvertTexture = [m_MetalLayer.device newTextureWithDescriptor:convertDesc];
             }
-            auto outputDesc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:kEffectPixelFormat
+            auto outputDesc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:m_EffectFormat
                                                                                  width:outWidth height:outHeight mipmapped:NO];
             outputDesc.storageMode = MTLStorageModePrivate;
             outputDesc.usage = scaler.outputTextureUsage | MTLTextureUsageShaderRead;
@@ -1460,6 +1461,8 @@ private:
     bool m_EffectsPath = false;       // convert → (upscale) → output, instead of one pass
     bool m_SdrBoost = false;
     bool m_HdrStream = false;
+    // Converted and upscaled pictures: 8-bit for SDR, 16-bit float for HDR (PQ).
+    MTLPixelFormat m_EffectFormat = MTLPixelFormatRGBA16Float;
     bool m_UpscaleBlocked = false;    // unavailable, failed or paused for this stream
     id<MTLRenderPipelineState> m_ConvertPipelineState = nil;
     id<MTLRenderPipelineState> m_OutputPipelineState = nil;
