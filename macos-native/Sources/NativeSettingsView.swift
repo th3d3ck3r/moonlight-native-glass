@@ -1029,6 +1029,7 @@ private struct PictureSettings: View {
     @ObservedObject var store: EngineStore
     @AppStorage(PicturePreferences.upscaling) private var upscaling = "off"
     @AppStorage(PicturePreferences.upscaleGuard) private var upscaleGuard = "balanced"
+    @AppStorage(PicturePreferences.upscaleTarget) private var upscaleTarget = "panel"
     @AppStorage(PicturePreferences.sharpness) private var sharpness = 0
     @AppStorage(PicturePreferences.sdrBrightness) private var sdrBrightness = 100
     @AppStorage(PicturePreferences.hdrPaperWhite) private var paperWhite = 0
@@ -1055,13 +1056,18 @@ private struct PictureSettings: View {
                         Button("Stream 1440p") { store.setResolution(width: 2560, height: 1440) }
                     }
                 }
+                Picker("Upscale To", selection: $upscaleTarget) {
+                    Text("The screen's real resolution (faster)").tag("panel")
+                    Text("The window's full drawn size").tag("window")
+                }
+                .accessibilityIdentifier("picture-upscale-target")
                 Picker("If MetalFX Is Slow", selection: $upscaleGuard) {
                     Text("Pause above 40% of a frame").tag("balanced")
                     Text("Pause above 15% of a frame (lowest latency)").tag("strict")
                     Text("Never pause").tag("never")
                 }
                 .accessibilityIdentifier("picture-upscale-guard")
-                Text("Streams at \(streamSize) and upscales to the window's exact size with Apple's MetalFX, when the window is larger. While you resize, it uses standard scaling until you let go. If upscaling stays slower than you chose here for about two seconds, it pauses for that stream. The stats overlay and the Touch Bar show the sizes and the time it takes.")
+                Text("Streams at \(streamSize) and upscales with Apple's MetalFX when the window is larger. On a scaled display, such as More Space, macOS draws more pixels than the screen has; the faster choice upscales only to the screen's real pixels and lets the last step fill the window. While you resize, it uses standard scaling until you let go. If upscaling stays slower than you chose here for about two seconds, it pauses for that stream. The stats overlay and the Touch Bar show the sizes and the time it takes.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

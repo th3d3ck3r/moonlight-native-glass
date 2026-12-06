@@ -10,6 +10,7 @@
 #include <SDL_syswm.h>
 #include <Limelight.h>
 #include <mutex>
+#include <algorithm>
 #include "streaming/session.h"
 #include "streaming/streamutils.h"
 #include "path.h"
@@ -827,7 +828,11 @@ public:
         if (!m_UpscaleWanted || m_UpscaleBlocked) {
             return false;
         }
-        if (m_VideoAreaWidth <= frame->width || m_VideoAreaHeight <= frame->height) {
+        // On a scaled ("More Space") display macOS draws more pixels than the panel
+        // has and shrinks them; MetalFX stops at the panel's real pixels instead.
+        const int targetWidth = (int)lround(m_VideoAreaWidth * m_PanelScale);
+        const int targetHeight = (int)lround(m_VideoAreaHeight * m_PanelScale);
+        if (targetWidth <= frame->width || targetHeight <= frame->height) {
             releaseUpscaler();
             setUpscaleState(NativeUpscaleNotNeeded);
             return false;
@@ -838,13 +843,13 @@ public:
                 setUpscaleState(NativeUpscaleResizing);
                 return false;
             }
-            if (!createUpscaler(frame->width, frame->height, m_VideoAreaWidth, m_VideoAreaHeight)) {
+            if (!createUpscaler(frame->width, frame->height, targetWidth, targetHeight)) {
                 m_UpscaleBlocked = true;
                 setUpscaleState(NativeUpscaleFailed);
                 return false;
             }
         }
-        setUpscaleState(NativeUpscaleActive, frame->width, frame->height, m_VideoAreaWidth, m_VideoAreaHeight);
+        setUpscaleState(NativeUpscaleActive, frame->width, frame->height, targetWidth, targetHeight);
         return true;
     }
 
@@ -889,6 +894,30 @@ public:
             return true;
         }
         return false;
+    }
+
+    // The display's real pixels over the pixels macOS draws for it: below 1 on a
+    // scaled mode such as "More Space" (2560 wide panel, 3360 drawn), else 1.
+    static double panelScale(NSScreen* screen)
+    {
+        if (!screen) return 1.0;
+        NSNumber* number = screen.deviceDescription[@"NSScreenNumber"];
+        const CGDirectDisplayID display = number ? number.unsignedIntValue : CGMainDisplayID();
+        NSDictionary* options = @{(__bridge id)kCGDisplayShowDuplicateLowResolutionModes: @YES};
+        CFArrayRef modes = CGDisplayCopyAllDisplayModes(display, (__bridge CFDictionaryRef)options);
+        size_t nativeWidth = 0;
+        if (modes) {
+            for (CFIndex i = 0; i < CFArrayGetCount(modes); i++) {
+                auto mode = (CGDisplayModeRef)CFArrayGetValueAtIndex(modes, i);
+                nativeWidth = std::max(nativeWidth, CGDisplayModeGetPixelWidth(mode));
+            }
+            CFRelease(modes);
+        }
+        const double drawnWidth = screen.frame.size.width * screen.backingScaleFactor;
+        if (nativeWidth == 0 || drawnWidth <= 0) return 1.0;
+        const double scale = std::min(1.0, (double)nativeWidth / drawnWidth);
+        if (scale < 0.999) SDL_Log("MoonlightLG: display draws %.0f pixels wide for a %zu-pixel panel; MetalFX upscales to the panel", drawnWidth, nativeWidth);
+        return scale;
     }
 
     // Latency guard: pause MetalFX for this stream when it stays above the chosen
@@ -1130,6 +1159,7 @@ public:
             // headroom (SDR brightness) and whether this Mac can run MetalFX.
             NSScreen* screen = NSScreen.mainScreen;
             m_EdrHeadroom = screen ? screen.maximumPotentialExtendedDynamicRangeColorComponentValue : 1.0;
+            m_PanelScale = qgetenv("MOONLIGHTLG_UPSCALE_TARGET") == "window" ? 1.0 : panelScale(screen);
             nativeRenderStatsBegin(m_FrameBudgetMs, m_Sharpness);
             if (m_UpscaleWanted) {
                 bool supported = false;
@@ -1456,6 +1486,7 @@ private:
     int m_PeakLimit = 0;              // HDR peak brightness limit in nits (0 = host's)
     double m_EdrHeadroom = 1.0;       // the display's potential EDR headroom
     double m_FrameBudgetMs = 1000.0 / 60;
+    double m_PanelScale = 1.0;        // MetalFX output over the video area (scaled displays)
     double m_GuardShare = 0.40;       // pause above this share of a frame; 0 = never
     int m_OverBudgetFrames = 0;       // consecutive frames over the guard
     bool m_EffectsPath = false;       // convert → (upscale) → output, instead of one pass

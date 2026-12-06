@@ -842,17 +842,19 @@ struct PairingRequest: Identifiable {
 /// stream from MOONLIGHTLG_* environment variables (vt_metal.mm); all are off by default.
 enum PicturePreferences {
     static let upscaling = "pictureUpscaling"          // "off" or "metalfx"
+    static let upscaleTarget = "pictureUpscaleTarget"  // "panel" (the screen's real pixels) or "window"
     static let upscaleGuard = "pictureUpscaleGuard"    // "balanced" (40% of a frame), "strict" (15%) or "never"
     static let sharpness = "pictureSharpness"          // 0–100 %
     static let sdrBrightness = "pictureSdrBrightness"  // 100–300 %, 100 = standard
     static let hdrPaperWhite = "pictureHdrPaperWhite"  // nits, 0 = automatic (203)
     static let hdrPeak = "pictureHdrPeak"              // nits, 0 = the host's
-    static let keys = [upscaling, upscaleGuard, sharpness, sdrBrightness, hdrPaperWhite, hdrPeak]
+    static let keys = [upscaling, upscaleTarget, upscaleGuard, sharpness, sdrBrightness, hdrPaperWhite, hdrPeak]
 
     static func environment(_ defaults: UserDefaults) -> [String: String] {
         var environment: [String: String] = [:]
         if defaults.string(forKey: upscaling) == "metalfx" {
             environment["MOONLIGHTLG_UPSCALING"] = "metalfx"
+            if defaults.string(forKey: upscaleTarget) == "window" { environment["MOONLIGHTLG_UPSCALE_TARGET"] = "window" }
             if let guardMode = defaults.string(forKey: upscaleGuard), guardMode == "strict" || guardMode == "never" {
                 environment["MOONLIGHTLG_UPSCALE_GUARD"] = guardMode
             }

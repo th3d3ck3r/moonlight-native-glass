@@ -1,5 +1,13 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.3U — MetalFX stops at the screen's real pixels
+
+- 🖥️ On a scaled display, macOS draws more pixels than the screen has and shrinks them. On a 13" MacBook Pro set to More Space it draws 3360 × 2100 for a 2560 × 1600 panel. MetalFX upscaled to the drawn size, so about 70% of its work was thrown away. It now upscales only to the panel's real pixels, and the output step fills the window. That is less work on every scaled mode, including the default.
+- ⚙️ **Settings → Video → Upscale To:** the screen's real resolution (faster, the default) or the window's full drawn size (the old behaviour).
+- The stats overlay shows the real MetalFX output size, for example `MetalFX 1920×1080 → 2560×1600`.
+- 🧩 Engine change in `vt_metal.mm`, recorded in the streaming-boundary check.
+- Internal build 99.
+
 ## 🌙 1.5.0.2U — Faster MetalFX for SDR streams
 
 - ⚡ For streams that aren't HDR, the pictures passed between the convert, MetalFX and output steps are now 8-bit, like the window, instead of 16-bit float. MetalFX reads and writes half the memory, which matters most on base M1 and M2 GPUs. HDR streams keep 16-bit. SDR brightness is still applied in the output step, so it is unchanged.
