@@ -1,5 +1,10 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.15U — Red startup ring
+
+- 🔴 The ring that flashes around the moon when the startup animation locks in is now deep red too, painted over the smoke like the connection shockwave. The light glow at the centre of the flash stays.
+- Internal build 111.
+
 ## 🌙 1.5.0.14U — A red shockwave you can see
 
 - 🔴 1.5.0.13U added red light to the connection shockwave, but the smoke is already crimson, so the red disappeared into it. The wave now paints over the smoke in deep red instead of adding to it, so it reads as a distinct red ring on both the dark and the bright parts. The Touch Bar's moon pulse matches.
