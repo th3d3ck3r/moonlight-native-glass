@@ -60,6 +60,13 @@ extern "C" {
 #include "ffmpeg-renderers/plvk.h"
 #endif
 
+#ifdef Q_OS_DARWIN
+// MoonlightLG: the libplacebo (MoltenVK) renderer showed no video and crashed on
+// disconnect in MoonlightLG's stream window, so macOS never picks it: Automatic
+// and a saved Vulkan choice both use Metal, which carries MetalFX and the stats.
+#undef HAVE_LIBPLACEBO_VULKAN
+#endif
+
 // This is gross but it allows us to use sizeof()
 #include "ffmpeg_videosamples.cpp"
 
@@ -1017,15 +1024,6 @@ IFFmpegRenderer* FFmpegVideoDecoder::createHwAccelRenderer(const AVCodecHWConfig
 #endif
 #ifdef Q_OS_DARWIN
         case AV_HWDEVICE_TYPE_VIDEOTOOLBOX:
-            // Prefer the libplacebo (on MoltenVK) renderer unless explicitly opted out
-#ifdef HAVE_LIBPLACEBO_VULKAN
-            // MoonlightLG: MetalFX, sharpening and brightness live in the Metal renderer,
-            // so Automatic picks Metal while any of them is on.
-            if ((params->renderer == StreamingPreferences::RS_AUTO && qgetenv("MOONLIGHTLG_METAL_EFFECTS") != "1") ||
-                    params->renderer == StreamingPreferences::RS_VULKAN) {
-                return new PlVkRenderer(hwDecodeCfg->device_type);
-            }
-#endif
             if (params->renderer == StreamingPreferences::RS_AVSBDL) {
                 return VTRendererFactory::createRenderer();
             }

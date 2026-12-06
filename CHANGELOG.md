@@ -1,5 +1,11 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.7U — Vulkan removed on macOS
+
+- 🗑️ The Vulkan (libplacebo on MoltenVK) renderer showed no video in MoonlightLG's stream window, only sound, and crashed on disconnect. It is no longer offered: **Settings → Video → Video Renderer** lists Automatic, Metal and AVSampleBufferDisplayLayer, and Automatic always uses Metal, which carries MetalFX, sharpening, brightness and the renderer stats. A saved Vulkan choice uses Metal too.
+- 🧩 Engine change in `ffmpeg.cpp` (renderer choice), recorded in the streaming-boundary check.
+- Internal build 103.
+
 ## 🌙 1.5.0.6U — Fast V-Sync in a window, without tearing
 
 - 🩹 1.5.0.5U turned V-Sync off in a window on the belief that a window cannot tear. On Apple Silicon it can, so windowed streams tore.

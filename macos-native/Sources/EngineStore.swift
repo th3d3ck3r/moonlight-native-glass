@@ -868,9 +868,6 @@ enum PicturePreferences {
         if paper > 0 { environment["MOONLIGHTLG_HDR_PAPER_WHITE"] = String(paper) }
         let peak = defaults.integer(forKey: hdrPeak)
         if peak > 0 { environment["MOONLIGHTLG_HDR_PEAK"] = String(peak) }
-        // These live in the Metal renderer, so Automatic picks it while any is on.
-        if !environment.isEmpty { environment["MOONLIGHTLG_METAL_EFFECTS"] = "1" }
-        // Not an effect: it does not make Automatic pick Metal.
         if let mode = defaults.string(forKey: windowedSync), mode == "off" || mode == "standard" {
             environment["MOONLIGHTLG_WINDOWED_SYNC"] = mode
         }

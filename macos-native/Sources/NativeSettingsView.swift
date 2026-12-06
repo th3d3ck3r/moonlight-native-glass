@@ -596,6 +596,11 @@ struct NativeSettingsView: View {
         }
     }
 
+    /// Vulkan is not offered on macOS: the engine always uses Metal there.
+    private func shownChoices(_ field: PreferenceField) -> [PreferenceChoice] {
+        field.id == "rendererSelection" ? field.choices.filter { $0.name != "RS_VULKAN" } : field.choices
+    }
+
     @ViewBuilder private func preference(_ field: PreferenceField) -> some View {
         if field.id == "fps" {
             frameRateRow
@@ -604,8 +609,13 @@ struct NativeSettingsView: View {
         } else if field.boolean {
             Toggle(label(field.id), isOn: Binding(get: { store.values[field.id] as? Bool ?? false }, set: { store.set(field.id, $0) }))
         } else if !field.choices.isEmpty {
-            Picker(label(field.id), selection: Binding(get: { (store.values[field.id] as? NSNumber)?.intValue ?? 0 }, set: { store.set(field.id, $0) })) {
-                ForEach(field.choices) { Text(choiceLabel($0.name)).tag($0.value) }
+            let choices = shownChoices(field)
+            Picker(label(field.id), selection: Binding(get: {
+                let value = (store.values[field.id] as? NSNumber)?.intValue ?? 0
+                // A saved choice that is no longer offered shows as the first one (Automatic).
+                return choices.contains { $0.value == value } ? value : (choices.first?.value ?? value)
+            }, set: { store.set(field.id, $0) })) {
+                ForEach(choices) { Text(choiceLabel($0.name)).tag($0.value) }
             }
         } else {
             let bounds = range(field.id)
@@ -1120,7 +1130,7 @@ private struct PictureSettings: View {
                 .font(.callout).foregroundStyle(.secondary)
         }
         Section {
-            Text("Applies to the next stream. These use the Metal renderer; with Video Renderer set to Automatic, MoonlightLG picks Metal while any of them is on. Off by default.")
+            Text("Applies to the next stream. These use the Metal renderer, which Automatic always picks on macOS, and are off by default.")
                 .font(.callout).foregroundStyle(.secondary)
             Button("Restore Picture Defaults") {
                 for key in PicturePreferences.keys { UserDefaults.standard.removeObject(forKey: key) }
