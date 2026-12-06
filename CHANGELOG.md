@@ -1,5 +1,16 @@
 # MoonlightLG changelog
 
+## 🌙 1.5.0.6U — Fast V-Sync in a window, without tearing
+
+- 🩹 1.5.0.5U turned V-Sync off in a window on the belief that a window cannot tear. On Apple Silicon it can, so windowed streams tore.
+- ⏱️ **V-Sync in a Window** is now a choice in **Settings → Video → Latency**:
+  - **Fast** (default): still synced, so no tearing, but each frame is drawn as soon as it arrives instead of waiting for the display link's next callback.
+  - **Off:** lowest delay, may tear.
+  - **Standard:** the same as full screen.
+- Full screen always uses standard V-Sync when Vertical Sync is on. The mode switches automatically when you enter or leave full screen.
+- 🧩 Engine change in `vt_metal.mm`, recorded in the streaming-boundary check.
+- Internal build 102.
+
 ## 🌙 1.5.0.5U — Lower latency in a window
 
 - ⏱️ In a window, macOS already composites the stream in step with the display, so it cannot tear, and the renderer's own V-Sync wait only added delay. Vertical Sync now applies in full screen only. On a base M1 MacBook Pro the time until on screen in a window dropped from about 50–65 ms to about 7 ms with V-Sync off. It switches automatically when you enter or leave full screen.

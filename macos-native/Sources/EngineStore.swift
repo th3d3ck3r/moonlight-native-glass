@@ -843,13 +843,13 @@ struct PairingRequest: Identifiable {
 enum PicturePreferences {
     static let upscaling = "pictureUpscaling"          // "off" or "metalfx"
     static let upscaleTarget = "pictureUpscaleTarget"  // "panel" (the screen's real pixels) or "window"
-    static let windowedVsync = "videoWindowedVsync"      // false (default): V-Sync only in full screen
+    static let windowedSync = "videoWindowedSync"        // "fast" (default), "off" or "standard"
     static let upscaleGuard = "pictureUpscaleGuard"    // "balanced" (40% of a frame), "strict" (15%) or "never"
     static let sharpness = "pictureSharpness"          // 0–100 %
     static let sdrBrightness = "pictureSdrBrightness"  // 100–300 %, 100 = standard
     static let hdrPaperWhite = "pictureHdrPaperWhite"  // nits, 0 = automatic (203)
     static let hdrPeak = "pictureHdrPeak"              // nits, 0 = the host's
-    static let keys = [windowedVsync, upscaling, upscaleTarget, upscaleGuard, sharpness, sdrBrightness, hdrPaperWhite, hdrPeak]
+    static let keys = [windowedSync, upscaling, upscaleTarget, upscaleGuard, sharpness, sdrBrightness, hdrPaperWhite, hdrPeak]
 
     static func environment(_ defaults: UserDefaults) -> [String: String] {
         var environment: [String: String] = [:]
@@ -871,7 +871,9 @@ enum PicturePreferences {
         // These live in the Metal renderer, so Automatic picks it while any is on.
         if !environment.isEmpty { environment["MOONLIGHTLG_METAL_EFFECTS"] = "1" }
         // Not an effect: it does not make Automatic pick Metal.
-        if defaults.bool(forKey: windowedVsync) { environment["MOONLIGHTLG_WINDOWED_VSYNC"] = "1" }
+        if let mode = defaults.string(forKey: windowedSync), mode == "off" || mode == "standard" {
+            environment["MOONLIGHTLG_WINDOWED_SYNC"] = mode
+        }
         return environment
     }
 }

@@ -1030,7 +1030,7 @@ private struct PictureSettings: View {
     @AppStorage(PicturePreferences.upscaling) private var upscaling = "off"
     @AppStorage(PicturePreferences.upscaleGuard) private var upscaleGuard = "balanced"
     @AppStorage(PicturePreferences.upscaleTarget) private var upscaleTarget = "panel"
-    @AppStorage(PicturePreferences.windowedVsync) private var windowedVsync = false
+    @AppStorage(PicturePreferences.windowedSync) private var windowedSync = "fast"
     @AppStorage(PicturePreferences.sharpness) private var sharpness = 0
     @AppStorage(PicturePreferences.sdrBrightness) private var sdrBrightness = 100
     @AppStorage(PicturePreferences.hdrPaperWhite) private var paperWhite = 0
@@ -1044,9 +1044,13 @@ private struct PictureSettings: View {
 
     var body: some View {
         Section("Latency") {
-            Toggle("V-Sync in a Window", isOn: $windowedVsync)
-                .accessibilityIdentifier("video-windowed-vsync")
-            Text("In a window, macOS already shows the stream in step with the display, so it can't tear. With this off, Vertical Sync applies only in full screen, which saves about a frame of delay in a window. Applies with the Metal renderer.")
+            Picker("V-Sync in a Window", selection: $windowedSync) {
+                Text("Fast: no tearing, each frame drawn as it arrives").tag("fast")
+                Text("Off: lowest delay, may tear").tag("off")
+                Text("Standard: same as full screen").tag("standard")
+            }
+            .accessibilityIdentifier("video-windowed-sync")
+            Text("Applies while Vertical Sync is on and the stream is in a window; full screen always uses standard V-Sync. Metal renderer only.")
                 .font(.callout).foregroundStyle(.secondary)
         }
         #if arch(arm64)
